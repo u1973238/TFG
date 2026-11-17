@@ -15,6 +15,24 @@ public class SpiderClimbing : MonoBehaviour
     public float surfaceSnapSpeed = 5f; // Velocitat màxima amb què es corregeix la distància a la superfície
     public float surfaceSkin = 0.05f; // Petit marge entre el cos i la superfície
 
+    [Header("Controls quan escala")]
+    [Tooltip("Acceleració (m/s²) amb què l'aranya arrenca i frena quan escala")]
+    public float climbAcceleration = 30f;
+    [Tooltip("Graus que ha de girar el joystick per tornar a calcular la direcció. Si gira menys, la direcció es conserva i gira amb la superfície (cantonades, troncs)")]
+    public float inputChangeAngle = 35f;
+    [Tooltip("Graus per segon que la càmera pot corregir la direcció mentre es manté premuda (a terra i als sostres, com quan camina)")]
+    public float cameraSteerSpeed = 120f;
+    [Tooltip("Capes del terra on l'aranya camina (no escala): si hi arriba escalant i és prou pla, es posa dreta i camina")]
+    public LayerMask groundLayers = 1 << 3; // Walkable
+    [Tooltip("El terra més pla que això és per caminar: en arribar-hi escalant, l'aranya es posa dreta (i, si també és de les capes per escalar, no s'hi enganxa). 1 = del tot pla; 0,8 = uns 37° de pendent")]
+    [Range(0.5f, 1f)] public float walkableGroundUp = 0.8f;
+    [Tooltip("A quina distància (a més del radi del cos) l'aranya comença a passar a una superfície que té al davant (cantonades de dins)")]
+    public float innerCornerReach = 0.45f;
+    [Tooltip("Si la càmera mira la paret de cara (a menys d'aquests graus), W puja. Si la mira més de costat, W va cap on mira la càmera")]
+    [Range(0f, 90f)] public float faceUpAngle = 40f;
+    [Tooltip("A partir d'aquests graus, W va del tot cap on mira la càmera (entre aquest angle i l'anterior, en diagonal)")]
+    [Range(0f, 90f)] public float lookAlongAngle = 75f;
+
     [Header("Referències Visuals i de Càmera")]
     [SerializeField] private Transform characterMesh;
     [SerializeField] private Transform cam;
@@ -38,10 +56,28 @@ public class SpiderClimbing : MonoBehaviour
     // El model visual de l'aranya (el fa servir també SpiderBodyAnimator)
     public Transform CharacterMesh => characterMesh;
     public bool IsClimbing => isClimbing;
+    // Per a la càmera: la superfície on és l'aranya, si s'hi mou i quanta estona fa que s'hi ha enganxat
+    public Vector3 SurfaceNormal => wallNormal;
+    public bool IsMovingOnSurface => isClimbing && moveInput.sqrMagnitude > 0.01f;
+    public float TimeOnSurface => isClimbing ? Time.time - climbStartTime : 0f;
+    // Per a SpiderBridgeWalking
+    public InputReader InputSource => inputReader;
+    public float BodyRadius => bodyRadius;
+    public LayerMask ClimbableLayers => climbableLayers;
+    public bool Suspended { get; private set; } // Mentre camina per un pont, l'escalada no fa res
     private float lastSurfaceTime;
     private bool hasSurfaceHit;
     private Vector3 surfacePoint;
     private Vector3 surfaceHitNormal;
+    private Collider surfaceCollider;
+
+    // Direcció de moviment sobre la superfície mentre es manté premuda la mateixa direcció
+    private Vector3 heldDirection;
+    private Vector2 heldInput;
+    private Vector3 heldNormal = Vector3.up;
+    private Vector3 climbVelocity;
+    private Vector3 lastStepNormal = Vector3.up;
+    private float climbStartTime;
 
     private Quaternion groundInitialLocalRotation;
 
@@ -56,6 +92,9 @@ public class SpiderClimbing : MonoBehaviour
         rb = GetComponent<Rigidbody>();
         locomotion = GetComponent<SpiderLocomotion>();
         swinging = GetComponent<SpiderSwingingSimple>();
+
+        // Caminar pels ponts de teranyina: si l'aranya no ho té, s'hi afegeix sol
+        if (GetComponent<SpiderBridgeWalking>() == null) gameObject.AddComponent<SpiderBridgeWalking>();
     }
     void Start()
     {
@@ -97,6 +136,12 @@ public class SpiderClimbing : MonoBehaviour
 
     void FixedUpdate()
     {
+        if (Suspended)
+        {
+            ResetMeshRotation();
+            return;
+        }
+
         DetectWall();
 
         if (isClimbing)
@@ -117,6 +162,7 @@ public class SpiderClimbing : MonoBehaviour
         if (!isClimbing && Time.time < climbBlockedUntil) return;
 
         bool hitSomething = false;
+        bool reachedGround = false; // Escalant, té terra per caminar just al davant
         RaycastHit hitInfo;
         Vector3 targetNormal = wallNormal;
 
@@ -132,14 +178,17 @@ public class SpiderClimbing : MonoBehaviour
         if (!isClimbing)
         {
             Debug.DrawRay(bodyPosition, bodyForward * detectionRange, Color.blue);
-            hitSomething = Physics.Raycast(bodyPosition, bodyForward, out hitInfo, detectionRange, climbableLayers);
+            // Els rajos no veuen els ponts de teranyina: s'hi camina amb SpiderBridgeWalking
+            hitSomething = WebBridge.RaycastIgnoringBridges(bodyPosition, bodyForward, out hitInfo, detectionRange, climbableLayers);
+            // Al terra pla o amb poc pendent no s'hi enganxa: hi camina (SpiderLocomotion)
+            if (hitSomething && IsWalkableGround(hitInfo)) hitSomething = false;
             if (hitSomething) targetNormal = hitInfo.normal;
         }
         else
         {
             // Triple detecció adaptativa per a angles, sostres i relleus
             // Sota la panxa
-            if (Physics.Raycast(rayOrigin, -wallNormal, out RaycastHit hitBelly, adjustedRange, climbableLayers))
+            if (WebBridge.RaycastIgnoringBridges(rayOrigin, -wallNormal, out RaycastHit hitBelly, adjustedRange, climbableLayers))
             {
                 hitSomething = true;
                 targetNormal = hitBelly.normal;
@@ -148,21 +197,29 @@ public class SpiderClimbing : MonoBehaviour
                 hasSurfaceHit = true;
                 surfacePoint = hitBelly.point;
                 surfaceHitNormal = hitBelly.normal;
-            }
-
-            // Davant de l'aranya
-            if (Physics.Raycast(rayOrigin, bodyForward * adjustedRange, out RaycastHit hitFront, adjustedRange, climbableLayers))
-            {
-                hitSomething = true;
-                targetNormal = hitFront.normal;
+                surfaceCollider = hitBelly.collider;
             }
 
             // Diagonal davant-avall (per saltar cantonades)
             Vector3 diagonalDir = (bodyForward - bodyUp).normalized;
-            if (Physics.Raycast(rayOrigin, diagonalDir, out RaycastHit hitDiag, adjustedRange * 1.3f, climbableLayers))
+            if (WebBridge.RaycastIgnoringBridges(rayOrigin, diagonalDir, out RaycastHit hitDiag, adjustedRange * 1.3f, climbableLayers))
             {
                 hitSomething = true;
                 targetNormal = hitDiag.normal;
+            }
+
+            // Davant de l'aranya, a prop: una cantonada de dins (de la paret al sostre, d'un tronc a una branca...).
+            // Mana sobre la diagonal, que tocaria la paret on ja és i la deixaria encallada a la cantonada.
+            // Si el que hi ha al davant és terra per caminar (per exemple, en baixar d'un tronc), l'aranya hi baixa i camina
+            int frontLayers = climbableLayers.value | groundLayers.value;
+            if (WebBridge.RaycastIgnoringBridges(rayOrigin, bodyForward, out RaycastHit hitFront, bodyRadius + innerCornerReach, frontLayers))
+            {
+                if (IsWalkableGround(hitFront)) reachedGround = true;
+                else if ((climbableLayers.value & (1 << hitFront.collider.gameObject.layer)) != 0)
+                {
+                    hitSomething = true;
+                    targetNormal = hitFront.normal;
+                }
             }
 
             // Cantonades exteriors (per exemple, en arribar dalt d'una paret o en voltar una branca):
@@ -170,12 +227,21 @@ public class SpiderClimbing : MonoBehaviour
             if (!hitSomething)
             {
                 Vector3 wrapOrigin = bodyPosition + bodyForward * (bodyRadius + 0.3f) - wallNormal * (bodyRadius + 0.5f);
-                if (Physics.Raycast(wrapOrigin, -bodyForward, out RaycastHit hitWrap, bodyRadius + 0.8f, climbableLayers))
+                if (WebBridge.RaycastIgnoringBridges(wrapOrigin, -bodyForward, out RaycastHit hitWrap, bodyRadius + 0.8f, climbableLayers))
                 {
                     hitSomething = true;
                     targetNormal = hitWrap.normal;
                 }
             }
+        }
+
+        // En arribar a terra pla escalant (en baixar d'un tronc o d'una paret, o en pujar dalt d'una roca), l'aranya es posa dreta i camina
+        bool onWalkableGround = hasSurfaceHit && IsGround(surfaceCollider) && surfaceHitNormal.y > walkableGroundUp;
+        if (isClimbing && !IsWebAttached() && (reachedGround || onWalkableGround))
+        {
+            StopClimbing();
+            climbBlockedUntil = Time.time + cooldownTornarAEscalar;
+            return;
         }
 
         if (hitSomething)
@@ -208,28 +274,88 @@ public class SpiderClimbing : MonoBehaviour
         return swinging != null && swinging.IsWebAttached;
     }
 
+    private bool IsGround(Collider surface)
+    {
+        return surface != null && (groundLayers.value & (1 << surface.gameObject.layer)) != 0;
+    }
+
+    // Terra de caminar (capes del terra) i prou pla
+    private bool IsWalkableGround(RaycastHit hit)
+    {
+        return IsGround(hit.collider) && hit.normal.y > walkableGroundUp;
+    }
+
     private void StartClimbing()
     {
         isClimbing = true;
         rb.useGravity = false;
         rb.linearVelocity = Vector3.zero;
+        climbStartTime = Time.time;
+        ResetClimbMotion();
         AudioManager.Play("grab", 0.7f);
 
         if (locomotion != null) locomotion.enabled = false;
+    }
+
+    private void ResetClimbMotion()
+    {
+        climbVelocity = Vector3.zero;
+        heldDirection = Vector3.zero;
+        heldNormal = wallNormal;
+        lastStepNormal = wallNormal;
     }
 
     private void StopClimbing()
     {
         isClimbing = false;
         rb.useGravity = true;
+        ResetClimbMotion();
 
         // Quan l'aranya baixa de la paret, forcem que el cos real es torni a posar dret 
         Vector3 currentForward = rb.rotation * Vector3.forward;
         currentForward.y = 0;
-        if (currentForward == Vector3.zero) currentForward = Vector3.forward;
+        // Si mirava amunt o avall (per exemple, baixant d'un tronc), es queda d'esquena a la paret, mirant cap enfora
+        if (currentForward.sqrMagnitude < 0.25f) currentForward = new Vector3(wallNormal.x, 0f, wallNormal.z);
+        if (currentForward.sqrMagnitude < 0.0001f) currentForward = Vector3.forward;
         rb.rotation = Quaternion.LookRotation(currentForward.normalized, Vector3.up);
 
         if (locomotion != null) locomotion.enabled = true;
+    }
+
+    // --- Ponts de teranyina (SpiderBridgeWalking) ---
+
+    // En pujar a un pont: l'escalada deixa de fer res fins que se'n baixa
+    public void SuspendForBridge()
+    {
+        isClimbing = false;
+        ResetClimbMotion();
+        Suspended = true;
+    }
+
+    public void ResumeAfterBridge()
+    {
+        Suspended = false;
+    }
+
+    // En arribar al final d'un pont enganxat a un tronc o a una branca: l'aranya s'hi enganxa i, si es continua prement
+    // la mateixa direcció, segueix recte (caminant pel pont cap a un tronc, puja pel tronc)
+    public void AttachFromBridge(Vector3 point, Vector3 normal, Vector3 travelDirection, Vector3 bridgeUp)
+    {
+        Suspended = false;
+        wallNormal = normal.normalized;
+        StartClimbing();
+        rb.position = point + wallNormal * (bodyRadius + surfaceSkin);
+
+        Vector3 direction = Vector3.ProjectOnPlane(Quaternion.FromToRotation(bridgeUp, wallNormal) * travelDirection, wallNormal);
+        if (direction.sqrMagnitude > 0.0001f && moveInput.sqrMagnitude > 0.01f)
+        {
+            heldDirection = direction.normalized;
+            heldInput = Vector2.ClampMagnitude(moveInput, 1f);
+            rb.rotation = Quaternion.LookRotation(heldDirection, wallNormal);
+        }
+        heldNormal = wallNormal;
+        lastStepNormal = wallNormal;
+        lastSurfaceTime = Time.time;
     }
 
     private void HandleMoveInput(Vector2 input) => moveInput = input;
@@ -238,14 +364,10 @@ public class SpiderClimbing : MonoBehaviour
 
     private void ExecuteClimbBehavior()
     {
-        float verticalInput = moveInput.y;
-        float horizontalInput = moveInput.x;
-
-        // Creem vectors direccionals projectats a la paret segons la vista de la càmera
-        Vector3 screenClimbUp = Vector3.Cross(cam.right, wallNormal).normalized;
-        Vector3 screenClimbRight = Vector3.Cross(wallNormal, screenClimbUp).normalized;
-
-        Vector3 climbDirection = (screenClimbUp * verticalInput + screenClimbRight * horizontalInput).normalized;
+        // Cap on vol anar el jugador sobre la superfície (amb el joystick a mitges, més a poc a poc)
+        Vector2 input = Vector2.ClampMagnitude(moveInput, 1f);
+        Vector3 inputDirection = SurfaceDirection(input);
+        Vector3 climbDirection = inputDirection.sqrMagnitude > 0.0001f ? inputDirection.normalized : Vector3.zero;
 
         Quaternion targetBodyRotation;
 
@@ -269,8 +391,15 @@ public class SpiderClimbing : MonoBehaviour
             characterMesh.localRotation = Quaternion.Slerp(characterMesh.localRotation, Quaternion.Euler(climbingRotationOffset), Time.fixedDeltaTime * rotationSpeed);
         }
 
+        // La velocitat gira amb la superfície (en una cantonada no es perd) i arrenca i frena de manera suau
+        climbVelocity = Quaternion.FromToRotation(lastStepNormal, wallNormal) * climbVelocity;
+        climbVelocity = Vector3.ProjectOnPlane(climbVelocity, wallNormal);
+        lastStepNormal = wallNormal;
+        Vector3 targetVelocity = inputDirection * climbSpeed * currentClimbMultiplier * PlayerUpgrades.ClimbSpeedMultiplier;
+        climbVelocity = Vector3.MoveTowards(climbVelocity, targetVelocity, climbAcceleration * Time.fixedDeltaTime);
+
         // Movem l'objecte en la direcció calculada (més ràpid si es manté Córrer)
-        Vector3 movement = climbDirection * climbSpeed * currentClimbMultiplier * PlayerUpgrades.ClimbSpeedMultiplier * Time.fixedDeltaTime;
+        Vector3 movement = climbVelocity * Time.fixedDeltaTime;
 
         // Passes mentre escala (més seguides si corre)
         if (climbDirection != Vector3.zero)
@@ -307,6 +436,91 @@ public class SpiderClimbing : MonoBehaviour
 
         rb.MovePosition(rb.position + movement);
     }
+
+    // Cap on es mou l'aranya sobre la superfície segons el joystick (o WASD):
+    //  - A les parets, endavant és cap on mira la càmera; si la càmera mira la paret de cara, amunt.
+    //  - A terra i als sostres, com quan camina: endavant és allunyar-se de la càmera.
+    // Mentre es manté premuda la mateixa direcció, es conserva i gira amb la superfície: en passar d'una paret a un sostre,
+    // en voltar un tronc o si la càmera es mou, l'aranya continua recte en lloc de canviar de sentit
+    private Vector3 SurfaceDirection(Vector2 input)
+    {
+        if (input.sqrMagnitude < 0.01f)
+        {
+            heldDirection = Vector3.zero;
+            heldNormal = wallNormal;
+            return Vector3.zero;
+        }
+
+        // La direcció que ja portava gira amb la superfície
+        if (heldDirection != Vector3.zero)
+        {
+            heldDirection = Quaternion.FromToRotation(heldNormal, wallNormal) * heldDirection;
+            heldDirection = Vector3.ProjectOnPlane(heldDirection, wallNormal).normalized;
+        }
+        heldNormal = wallNormal;
+
+        Vector3 fresh = MapInput(input.normalized, wallNormal);
+        if (fresh != Vector3.zero)
+        {
+            bool newInput = heldDirection == Vector3.zero || Vector2.Angle(input, heldInput) > inputChangeAngle;
+            if (newInput)
+            {
+                heldDirection = fresh;
+                heldInput = input;
+            }
+            else if (Vector3.Angle(heldDirection, fresh) < 100f)
+            {
+                // Si la càmera hi està més o menys d'acord, la direcció s'hi va acostant a poc a poc (a terra i als sostres
+                // la càmera gira l'aranya, com quan camina). Si s'hi oposa (acaba de passar a un sostre), es manté
+                heldDirection = Vector3.RotateTowards(heldDirection, fresh, cameraSteerSpeed * Mathf.Deg2Rad * Time.fixedDeltaTime, 0f);
+            }
+        }
+
+        return heldDirection * input.magnitude;
+    }
+
+    // La direcció «nova» (sense tenir en compte la que ja portava) per a una entrada i una superfície
+    private Vector3 MapInput(Vector2 input, Vector3 normal)
+    {
+        Transform view = cam != null ? cam : transform;
+
+        // A terra i als sostres: endavant és allunyar-se de la càmera i els costats són els de la càmera
+        Vector3 cameraForward = Vector3.ProjectOnPlane(view.forward, Vector3.up);
+        if (cameraForward.sqrMagnitude < 0.0001f) cameraForward = Vector3.ProjectOnPlane(view.up, Vector3.up);
+        Vector3 floorForward = Vector3.ProjectOnPlane(cameraForward.normalized, normal);
+        Vector3 floorRight = Vector3.ProjectOnPlane(view.right, normal);
+
+        // A les parets, «on miris, hi vas»: endavant és cap on mira la càmera, al llarg de la paret. Si la càmera mira
+        // la paret de cara (a menys de faceUpAngle graus), endavant és amunt; entremig, en diagonal.
+        // Els costats són a la dreta i a l'esquerra d'aquesta direcció
+        Vector3 wallUp = Vector3.ProjectOnPlane(Vector3.up, normal);
+        Vector3 wallAlong = Vector3.ProjectOnPlane(cameraForward.normalized, normal);
+        Vector3 flatNormal = new Vector3(normal.x, 0f, normal.z);
+        float facing = flatNormal.sqrMagnitude > 0.0001f ? Vector3.Dot(cameraForward.normalized, -flatNormal.normalized) : 1f; // 1 = de cara
+        float upAmount = Mathf.InverseLerp(Mathf.Cos(lookAlongAngle * Mathf.Deg2Rad), Mathf.Cos(faceUpAngle * Mathf.Deg2Rad), facing);
+        Vector3 wallForward = Blend(wallAlong, wallUp, upAmount);
+        Vector3 wallRight = wallForward != Vector3.zero ? Vector3.Cross(normal, wallForward) : Vector3.zero;
+
+        // 1 a les parets, 0 a terra i als sostres (i una transició entre totes dues coses als pendents)
+        float wallAmount = Mathf.InverseLerp(0.85f, 0.55f, Mathf.Abs(normal.y));
+        Vector3 forward = Blend(floorForward, wallForward, wallAmount);
+        Vector3 right = Blend(floorRight, wallRight, wallAmount);
+
+        Vector3 direction = Vector3.ProjectOnPlane(forward * input.y + right * input.x, normal);
+        return direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector3.zero;
+    }
+
+    // Barreja dues direccions; si s'oposen, en tria una (barrejades s'anul·larien)
+    private static Vector3 Blend(Vector3 a, Vector3 b, float t)
+    {
+        a = a.sqrMagnitude > 0.0001f ? a.normalized : Vector3.zero;
+        b = b.sqrMagnitude > 0.0001f ? b.normalized : Vector3.zero;
+        if (a == Vector3.zero) return b;
+        if (b == Vector3.zero) return a;
+        if (Vector3.Dot(a, b) < -0.2f) return t >= 0.5f ? b : a;
+        return Vector3.Lerp(a, b, t).normalized;
+    }
+
     private void ExecutarSaltDeParet()
     {
         // Només podem fer el salt de paret si estem escalant actualment
@@ -314,6 +528,7 @@ public class SpiderClimbing : MonoBehaviour
 
         // Sortim de l'estat d'escalada immediatament
         isClimbing = false;
+        ResetClimbMotion();
         if (locomotion != null) locomotion.enabled = true;
 
         // Evitem que l'aranya es torni a enganxar a la mateixa paret just després de saltar

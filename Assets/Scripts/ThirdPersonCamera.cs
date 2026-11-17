@@ -22,10 +22,24 @@ public class ThirdPersonCamera : MonoBehaviour
     [Header("Ensenyar un lloc (palanques)")]
     public float showBlendTime = 0.6f; // Segons que tarda la càmera a anar-hi i a tornar
 
+    [Header("Escalada i ponts")]
+    [Tooltip("Quan l'aranya volta un tronc o una cantonada, la càmera gira amb ella (i continua mirant-la des del mateix costat)")]
+    public bool followSurfaceTurns = true;
+    [Tooltip("Pels ponts de teranyina, la càmera es posa a poc a poc en la direcció del pont (0 = mai)")]
+    public float bridgeAlignSpeed = 2f;
+    [Tooltip("Segons sense moure la càmera abans que es posi en la direcció del pont")]
+    public float alignDelay = 1f;
+
     private Camera cameraComponent;
     private Rigidbody playerBody;
+    private SpiderClimbing climbing;
+    private SpiderBridgeWalking bridgeWalking;
     private float baseFov;
     private Vector3 lastPlayerPosition;
+    private float lastLookTime = -10f;
+    private float lastWallYaw;
+    private bool hasWallYaw;
+    private Vector3 headUp = Vector3.up; // Cap on queda el punt que mira la càmera: amunt a terra, cap enfora de la superfície quan escala
 
     private float yaw = 0f;
     private float pitch = 0f;
@@ -52,6 +66,8 @@ public class ThirdPersonCamera : MonoBehaviour
         if (playerTransform != null)
         {
             playerBody = playerTransform.GetComponent<Rigidbody>();
+            climbing = playerTransform.GetComponent<SpiderClimbing>();
+            bridgeWalking = playerTransform.GetComponent<SpiderBridgeWalking>(); // L'afegeix SpiderClimbing en començar
             lastPlayerPosition = playerTransform.position;
         }
 
@@ -119,6 +135,8 @@ public class ThirdPersonCamera : MonoBehaviour
             yaw += lookInput.x * lookScale;
             // Amb «Invertir l'eix vertical» (menú d'opcions), moure amunt fa mirar avall
             pitch -= lookInput.y * lookScale * (GameSettings.InvertY ? -1f : 1f);
+            if (lookInput.sqrMagnitude > 0.0001f) lastLookTime = Time.unscaledTime;
+            AssistSurfaces();
         }
 
         // Limitem el moviment vertical per evitar que la càmera es giri de cap per avall
@@ -127,17 +145,25 @@ public class ThirdPersonCamera : MonoBehaviour
         // 2. Apliquem la rotació acumulada
         Quaternion rotation = Quaternion.Euler(pitch, yaw, 0f);
 
-        // Calculem on hauria d'estar idealment la càmera
-        Vector3 targetPosition = playerTransform.position + (rotation * offset);
+        // El punt que mira la càmera: per sobre de l'aranya a terra; quan escala, cap enfora de la superfície
+        // (sota un sostre o una branca, per sota, perquè la càmera es quedi a la banda de l'aranya)
+        Vector3 wantedUp = climbing != null && climbing.IsClimbing && climbing.SurfaceNormal.sqrMagnitude > 0.5f
+            ? climbing.SurfaceNormal.normalized
+            : Vector3.up;
+        headUp = Vector3.Slerp(headUp, wantedUp, 1f - Mathf.Exp(-4f * Time.deltaTime));
+        Vector3 head = playerTransform.position + headUp * offset.y;
+
+        // Calculem on hauria d'estar idealment la càmera (a terra, el mateix que playerTransform.position + rotation * offset)
+        Vector3 targetPosition = head + (rotation * offset - Vector3.up * offset.y);
 
         // 3. Sistema d'oclusió bàsic (evitem que la càmera travessi parets si toquen)
-        targetPosition = CheckCameraCollision(playerTransform.position + Vector3.up * offset.y, targetPosition);
+        targetPosition = CheckCameraCollision(head, targetPosition);
 
         // 4. Movem i mirem cap al jugador de forma suau
         // El factor exponencial fa que el suavitzat sigui igual a 60, 144 o més FPS
         float smoothFactor = 1f - Mathf.Exp(-smoothSpeed * Time.deltaTime);
         followPosition = Vector3.Lerp(followPosition, targetPosition, smoothFactor);
-        Vector3 lookDirection = playerTransform.position + Vector3.up * offset.y - followPosition;
+        Vector3 lookDirection = head - followPosition;
         Quaternion followRotation = lookDirection.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(lookDirection) : transform.rotation;
 
         if (showing) UpdateShow(followRotation);
@@ -162,6 +188,43 @@ public class ThirdPersonCamera : MonoBehaviour
         float weight = Mathf.SmoothStep(0f, 1f, Mathf.Min(elapsed, showDuration - elapsed) / showBlendTime);
         Quaternion showRotation = Quaternion.LookRotation(showTarget - showFrom);
         transform.SetPositionAndRotation(Vector3.Lerp(followPosition, showFrom, weight), Quaternion.Slerp(followRotation, showRotation, weight));
+    }
+
+    // La càmera acompanya l'aranya quan no camina per terra:
+    //  - Escalant: si la paret gira (en voltar un tronc o una cantonada), la càmera gira igual i la continua mirant des del
+    //    mateix costat. No es posa sola de cara a la paret: on mira el jugador és on va W.
+    //  - Pels ponts: si el jugador fa una estona que no mou la càmera, es posa a poc a poc en la direcció del pont
+    //    (endavant o enrere, el que quedi més a prop), perquè W i S vagin al llarg del pont
+    private void AssistSurfaces()
+    {
+        bool playerLooking = Time.unscaledTime - lastLookTime < alignDelay;
+
+        if (bridgeWalking != null && bridgeWalking.IsOnBridge)
+        {
+            hasWallYaw = false;
+            Vector3 axis = bridgeWalking.BridgeAxis;
+            axis.y = 0f;
+            if (bridgeAlignSpeed > 0f && !playerLooking && bridgeWalking.IsMoving && axis.sqrMagnitude > 0.05f)
+            {
+                float axisYaw = Mathf.Atan2(axis.x, axis.z) * Mathf.Rad2Deg;
+                if (Mathf.Abs(Mathf.DeltaAngle(yaw, axisYaw)) > 90f) axisYaw += 180f;
+                yaw = Mathf.LerpAngle(yaw, axisYaw, 1f - Mathf.Exp(-bridgeAlignSpeed * Time.deltaTime));
+            }
+            return;
+        }
+
+        Vector3 normal = climbing != null && climbing.IsClimbing ? climbing.SurfaceNormal : Vector3.up;
+        Vector3 flatNormal = new Vector3(normal.x, 0f, normal.z);
+        if (!followSurfaceTurns || Mathf.Abs(normal.y) > 0.75f || flatNormal.sqrMagnitude < 0.01f)
+        {
+            hasWallYaw = false;
+            return;
+        }
+
+        float wallYaw = Mathf.Atan2(-flatNormal.x, -flatNormal.z) * Mathf.Rad2Deg;
+        if (hasWallYaw && climbing.IsMovingOnSurface) yaw += Mathf.DeltaAngle(lastWallYaw, wallYaw);
+        lastWallYaw = wallYaw;
+        hasWallYaw = true;
     }
 
     // Quan l'aranya va molt de pressa (balancejant-se o caient), el camp de visió s'obre una mica i transmet velocitat

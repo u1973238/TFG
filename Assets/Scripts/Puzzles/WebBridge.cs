@@ -1,9 +1,15 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // Pont de teranyina creat pel WebConnector. Dibuixa els fils (que es despleguen en crear-se),
-// tremola quan algú hi cau a sobre i fa de llit elàstic: si l'aranya hi cau des de prou amunt, surt rebotada
+// tremola quan algú hi cau a sobre i fa de llit elàstic: si l'aranya hi cau des de prou amunt, surt rebotada.
+// L'aranya hi camina amb SpiderBridgeWalking (com per un fil); l'escalada (SpiderClimbing) no s'hi enganxa
 public class WebBridge : MonoBehaviour
 {
+    // Tots els ponts que hi ha ara mateix
+    public static readonly List<WebBridge> All = new List<WebBridge>();
+    private static readonly RaycastHit[] rayHits = new RaycastHit[16];
+
     private LineRenderer[] lines;
     private Vector3[][] basePoints;
     private Vector3 origin;
@@ -28,6 +34,45 @@ public class WebBridge : MonoBehaviour
     // Els dos extrems del pont (on s'han enganxat els fils)
     public Vector3 StartPoint => origin;
     public Vector3 EndPoint => end;
+    public float Length => Vector3.Distance(origin, end);
+    public bool IsBouncy => bouncy;
+    public float BounceThreshold => bounceThreshold;
+
+    // El col·lisionador del pont (el WebConnector l'afegeix just després d'aquest component)
+    private Collider walkCollider;
+    public Collider BridgeCollider => walkCollider != null ? walkCollider : (walkCollider = GetComponent<Collider>());
+
+    void OnEnable()
+    {
+        All.Add(this);
+    }
+
+    void OnDisable()
+    {
+        All.Remove(this);
+    }
+
+    // On és un punt al llarg del pont: 0 a l'inici i 1 al final
+    public float ClosestT(Vector3 point)
+    {
+        Vector3 span = end - origin;
+        return span.sqrMagnitude > 0.0001f ? Mathf.Clamp01(Vector3.Dot(point - origin, span) / span.sqrMagnitude) : 0f;
+    }
+
+    // Com Physics.Raycast, però sense veure els ponts de teranyina ni els Triggers: torna el primer que toca que no és un pont
+    public static bool RaycastIgnoringBridges(Vector3 origin, Vector3 direction, out RaycastHit hit, float distance, int layerMask)
+    {
+        hit = default;
+        int count = Physics.RaycastNonAlloc(origin, direction.normalized, rayHits, distance, layerMask, QueryTriggerInteraction.Ignore);
+        float best = float.MaxValue;
+        for (int i = 0; i < count; i++)
+        {
+            if (rayHits[i].distance >= best || rayHits[i].collider.GetComponent<WebBridge>() != null) continue;
+            best = rayHits[i].distance;
+            hit = rayHits[i];
+        }
+        return best < float.MaxValue;
+    }
 
     public void Init(LineRenderer[] bridgeLines, Vector3[][] points, Vector3 startPoint, Vector3 endPoint, float sagAmount, float duration,
                      bool isBouncy, float threshold, float bounceFactor, float maxSpeed)
