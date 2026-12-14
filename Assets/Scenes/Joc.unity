@@ -4182,7 +4182,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 497912066}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5e45699007510614cace1a869fe2be1d, type: 3}
   m_Name: 
@@ -6473,8 +6473,8 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 5905912528988797823, guid: a9bc02412e20a3b40a78b23a4ea4f753, type: 3}
       propertyPath: dialegInicial
-      value: "Hola, aranya! La porta es tanca quan deixes anar la palanca. Pots enganxar-la
-        amb una teranyina perqu\xE8 no torni enrere?"
+      value: "Hola, aranya! La porta est\xE0 tancada i no puc passar. Pots baixar la palanca?
+        Toca-la o estira-la amb el fil."
       objectReference: {fileID: 0}
     - target: {fileID: 5905912528988797823, guid: a9bc02412e20a3b40a78b23a4ea4f753, type: 3}
       propertyPath: missionToGive

@@ -54,7 +54,7 @@ public static class PlayerUpgrades
                 return "ara et balanceges amb més força";
             case MissionReward.StrongerGrapple:
                 GrappleMultiplier += value;
-                return "ara recolls el fil més ràpid";
+                return "ara reculls el fil més ràpid";
             case MissionReward.ExtraBridge:
                 ExtraBridges += UnityEngine.Mathf.Max(1, UnityEngine.Mathf.RoundToInt(value));
                 return "pots fer més ponts de teranyina alhora";
