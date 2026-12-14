@@ -19,6 +19,9 @@ public class InputReader : ScriptableObject, GameInput.IPlayerControlsActions
 
     public event UnityAction interactEvent;
 
+    // Mentre hi ha un diàleg en pantalla, E i Espai (X i A al comandament) passen a la frase següent
+    public event UnityAction dialogueNextEvent;
+
     public event System.Action pauseMenuEvent;
 
     private GameInput gameInput;
@@ -32,23 +35,29 @@ public class InputReader : ScriptableObject, GameInput.IPlayerControlsActions
     // així els clics als botons dels menús no llancen teranyines ni fan saltar l'aranya
     private static bool IsGameFrozen => Time.timeScale == 0f;
 
-    // Mentre la càmera ensenya alguna cosa (per exemple, la roca que obre una palanca), l'aranya no es mou ni fa accions
+    // Mentre la càmera ensenya alguna cosa (per exemple, la roca que obre una palanca) o hi ha un diàleg obert, l'aranya no es mou ni fa accions.
+    // Ho poden demanar diverses coses alhora (la càmera i un diàleg): el joc no es desbloqueja fins que totes ho han deixat de demanar
     public bool GameplayBlocked { get; private set; }
     private bool ActionsBlocked => IsGameFrozen || GameplayBlocked;
+    private int blockers;
 
+    // Cada SetGameplayBlocked(true) s'ha de tancar amb un SetGameplayBlocked(false)
     public void SetGameplayBlocked(bool blocked)
     {
-        if (GameplayBlocked == blocked) return;
-        GameplayBlocked = blocked;
+        blockers = Mathf.Max(0, blockers + (blocked ? 1 : -1));
+        bool nowBlocked = blockers > 0;
+        if (GameplayBlocked == nowBlocked) return;
+        GameplayBlocked = nowBlocked;
 
         // En bloquejar, l'aranya s'atura; en desbloquejar, recupera el que s'estigui prement en aquell moment
-        Vector2 move = !blocked && gameInput != null ? gameInput.PlayerControls.Movement.ReadValue<Vector2>() : Vector2.zero;
+        Vector2 move = !nowBlocked && gameInput != null ? gameInput.PlayerControls.Movement.ReadValue<Vector2>() : Vector2.zero;
         moveEvent?.Invoke(move);
     }
 
     private void OnEnable()
     {
         GameplayBlocked = false;
+        blockers = 0;
 
         // Inicialitza el GameInput si encara no s'ha fet
         if (gameInput == null)
@@ -90,11 +99,10 @@ public class InputReader : ScriptableObject, GameInput.IPlayerControlsActions
 
     public void OnJump(InputAction.CallbackContext context)
     {
-        // Invoca l'esdeveniment de salt només quan l'acció comença
-        if (context.phase == InputActionPhase.Started && jumpEvent != null && !ActionsBlocked)
-        {
-            jumpEvent.Invoke();
-        }
+        // Invoca l'esdeveniment de salt només quan l'acció comença. Durant un diàleg, passa a la frase següent
+        if (context.phase != InputActionPhase.Started) return;
+        if (GameplayBlocked && !IsGameFrozen) dialogueNextEvent?.Invoke();
+        else if (!ActionsBlocked) jumpEvent?.Invoke();
     }
 
     public void OnSprint(InputAction.CallbackContext context)
@@ -143,13 +151,12 @@ public class InputReader : ScriptableObject, GameInput.IPlayerControlsActions
             connectEvent.Invoke();
         }
     }
-    public void OnInteract(InputAction.CallbackContext context) 
+    public void OnInteract(InputAction.CallbackContext context)
     {
-        // Invoca l'esdeveniment d'interactuar només quan l'acció comença
-        if (context.phase == InputActionPhase.Started && interactEvent != null && !ActionsBlocked)
-        {
-            interactEvent.Invoke();
-        }
+        // Invoca l'esdeveniment d'interactuar només quan l'acció comença. Durant un diàleg, passa a la frase següent
+        if (context.phase != InputActionPhase.Started) return;
+        if (GameplayBlocked && !IsGameFrozen) dialogueNextEvent?.Invoke();
+        else if (!ActionsBlocked) interactEvent?.Invoke();
     }
     // Mètodes buits de suport per al compilador
     public void OnPauseMenu(InputAction.CallbackContext context) { }

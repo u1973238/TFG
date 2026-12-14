@@ -4,6 +4,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using static UIStyle; // NewRect, NewText, NewImage, Place, SetRounded i CircleSprite: les peces comunes de la interfície
 
 // Quest Tracker: el panell de les missions (a dalt a la dreta) i els avisos (a dalt al mig).
 //  - Cada missió en curs té una fila amb una icona d'estat, el títol i el progrés: una barra per trossos («2/4»),
@@ -35,18 +36,19 @@ public class QuestTrackerUI : MonoBehaviour
     private const float ToastFadeIn = 0.25f;
     private const float ToastFadeOut = 0.3f;
 
-    private static readonly Color PanelColor = new Color(0.07f, 0.09f, 0.11f, 0.88f); // El color de les targetes dels menús, una mica transparent
-    private static readonly Color ToastColor = new Color(0.07f, 0.09f, 0.11f, 0.93f);
-    private static readonly Color TextColor = new Color(0.96f, 0.96f, 0.96f, 1f);
-    private static readonly Color SubtleColor = new Color(0.72f, 0.76f, 0.8f, 1f);
-    private static readonly Color LineColor = new Color(1f, 1f, 1f, 0.12f);
-    private static readonly Color TrackColor = new Color(1f, 1f, 1f, 0.16f);
-    private static readonly Color Gold = new Color(1f, 0.84f, 0.29f, 1f); // El groc dels indicadors dels NPCs i de la fletxa de l'objectiu
-    private static readonly Color Green = new Color(0.42f, 0.86f, 0.46f, 1f);
-    private static readonly Color Red = new Color(0.96f, 0.36f, 0.3f, 1f);
-    private static readonly Color RedText = new Color(1f, 0.6f, 0.55f, 1f); // Més clar, perquè es llegeixi bé sobre el panell fosc
-    private static readonly Color Blue = new Color(0.55f, 0.75f, 1f, 1f);
-    private static readonly Color DarkGlyph = new Color(0.08f, 0.09f, 0.11f, 1f);
+    // Els colors de tota la interfície (UIStyle): els mateixos dels menús
+    private static readonly Color PanelColor = UIStyle.Panel;
+    private static readonly Color ToastColor = UIStyle.Notice;
+    private static readonly Color TextColor = UIStyle.Text;
+    private static readonly Color SubtleColor = UIStyle.Subtle;
+    private static readonly Color LineColor = UIStyle.Line;
+    private static readonly Color TrackColor = UIStyle.Track;
+    private static readonly Color Gold = UIStyle.Gold;
+    private static readonly Color Green = UIStyle.Green;
+    private static readonly Color Red = UIStyle.Red;
+    private static readonly Color RedText = UIStyle.RedLight;
+    private static readonly Color Blue = UIStyle.Blue;
+    private static readonly Color DarkGlyph = UIStyle.Dark;
 
     private enum RowState { Active, Ready, Delivered }
 
@@ -92,7 +94,7 @@ public class QuestTrackerUI : MonoBehaviour
     }
 
     private static bool hooked;
-    private static Sprite roundedSprite, circleSprite, ringSprite, checkSprite;
+    private static Sprite ringSprite, checkSprite;
 
     private MissionManager manager;
     private Canvas hudCanvas; // El llenç del HUD antic: el menú d'inici l'amaga, i llavors el Quest Tracker també s'amaga
@@ -228,7 +230,7 @@ public class QuestTrackerUI : MonoBehaviour
 
         TextMeshProUGUI header = NewText("Titol", panel, 15f, FontStyles.Bold, SubtleColor);
         header.text = "MISSIONS";
-        header.characterSpacing = 8f;
+        header.characterSpacing = UIStyle.TitleSpacing;
         Place(header.rectTransform, Padding, -Padding, 200f, 22f);
 
         headerCount = NewText("Recompte", panel, 18f, FontStyles.Normal, SubtleColor, TextAlignmentOptions.TopRight);
@@ -739,80 +741,7 @@ public class QuestTrackerUI : MonoBehaviour
         return ColorUtility.ToHtmlStringRGB(color);
     }
 
-    private static RectTransform NewRect(string objectName, Transform parent)
-    {
-        GameObject go = new GameObject(objectName, typeof(RectTransform));
-        go.layer = 5; // UI
-        RectTransform rect = (RectTransform)go.transform;
-        rect.SetParent(parent, false);
-        rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
-        rect.pivot = new Vector2(0f, 1f);
-        return rect;
-    }
-
-    // Col·loca un element des de la cantonada de dalt a l'esquerra del seu pare
-    private static void Place(RectTransform rect, float x, float y, float width, float height)
-    {
-        rect.anchoredPosition = new Vector2(x, y);
-        rect.sizeDelta = new Vector2(width, height);
-    }
-
-    private static Image NewImage(string objectName, Transform parent, Sprite sprite, Color color)
-    {
-        RectTransform rect = NewRect(objectName, parent);
-        Image image = rect.gameObject.AddComponent<Image>();
-        image.sprite = sprite;
-        image.color = color;
-        image.raycastTarget = false;
-        return image;
-    }
-
-    // Rectangle amb les cantonades arrodonides (la imatge es divideix en 9 trossos i les cantonades no es deformen)
-    private static void SetRounded(Image image, Color color, float radius)
-    {
-        image.sprite = RoundedSprite();
-        image.type = Image.Type.Sliced;
-        image.pixelsPerUnitMultiplier = 20f / radius; // La textura té cantonades de 20 píxels
-        image.color = color;
-        image.raycastTarget = false;
-    }
-
-    private static TextMeshProUGUI NewText(string objectName, Transform parent, float size, FontStyles style, Color color, TextAlignmentOptions alignment = TextAlignmentOptions.TopLeft)
-    {
-        RectTransform rect = NewRect(objectName, parent);
-        TextMeshProUGUI text = rect.gameObject.AddComponent<TextMeshProUGUI>();
-        text.fontSize = size;
-        text.fontStyle = style;
-        text.color = color;
-        text.alignment = alignment;
-        text.textWrappingMode = TextWrappingModes.Normal;
-        text.overflowMode = TextOverflowModes.Overflow;
-        text.raycastTarget = false;
-        text.richText = true;
-        return text;
-    }
-
-    // --- Formes generades per codi (no cal cap imatge): rectangle arrodonit, cercle, anella i «✓» ---
-
-    private static Sprite RoundedSprite()
-    {
-        if (roundedSprite == null)
-        {
-            roundedSprite = MakeSprite(64, 22f, (x, y) =>
-            {
-                // Distància amb signe a un rectangle de 64x64 amb cantonades de radi 20
-                Vector2 q = new Vector2(Mathf.Abs(x - 32f) - 12f, Mathf.Abs(y - 32f) - 12f);
-                return new Vector2(Mathf.Max(q.x, 0f), Mathf.Max(q.y, 0f)).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0f) - 20f;
-            });
-        }
-        return roundedSprite;
-    }
-
-    private static Sprite CircleSprite()
-    {
-        if (circleSprite == null) circleSprite = MakeSprite(64, 0f, (x, y) => Vector2.Distance(new Vector2(x, y), new Vector2(32f, 32f)) - 30.5f);
-        return circleSprite;
-    }
+    // --- Formes generades per codi (no cal cap imatge): anella i «✓». El rectangle arrodonit i el cercle són a UIStyle ---
 
     private static Sprite RingSprite()
     {
@@ -849,23 +778,8 @@ public class QuestTrackerUI : MonoBehaviour
         return Vector2.Distance(p, a + ab * t);
     }
 
-    // Cada píxel és opac a dins de la forma (distància negativa) i es fon a la vora, en un píxel (vores suaus)
     private static Sprite MakeSprite(int size, float border, System.Func<float, float, float> distance)
     {
-        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        texture.wrapMode = TextureWrapMode.Clamp;
-        texture.filterMode = FilterMode.Bilinear;
-        Color32[] pixels = new Color32[size * size];
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float d = distance(x + 0.5f, y + 0.5f);
-                pixels[y * size + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(0.5f - d) * 255f));
-            }
-        }
-        texture.SetPixels32(pixels);
-        texture.Apply();
-        return Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(border, border, border, border));
+        return UIStyle.CreateSprite(UIStyle.CreateTexture(size, distance), border);
     }
 }

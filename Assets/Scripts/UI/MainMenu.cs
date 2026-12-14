@@ -12,6 +12,9 @@ public class MainMenu : MonoBehaviour
     [SerializeField] private GameObject controlsPanel; // El panell informatiu amb els controls
     [SerializeField] private Canvas hudCanvas; // El HUD del joc (missions i punt de mira): no es veu mentre hi ha el menú d'inici
 
+    // Avisa quan comença la partida (per exemple, perquè la marieta guia rebi l'aranya)
+    public static event System.Action GameStarted;
+
     void Start()
     {
         // En arrencar l'escena, mostrem el menú d'inici i congelem el joc
@@ -58,6 +61,8 @@ public class MainMenu : MonoBehaviour
         Time.timeScale = 1f; // Reactivem el temps del joc
         Cursor.lockState = CursorLockMode.Locked; // Bloquegem el ratolí al centre per controlar la càmera
         Cursor.visible = false; // Amaguem el cursor
+
+        GameStarted?.Invoke();
     }
 
     // Aquest mètode es cridarà quan el jugador premi el botó 'Controls'

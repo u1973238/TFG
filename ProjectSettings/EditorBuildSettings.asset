@@ -11,6 +11,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Joc.unity
     guid: 52bd4c8fa1d4e1c49be65222af9fc9ef
+  - enabled: 1
+    path: Assets/Scenes/Illa.unity
+    guid: 5423122f7f99d0a4ba26dd1cd9f8f6c8
   m_configObjects:
     com.unity.input.settings: {fileID: 11400000, guid: 8f68f05a6db93f14bb66b54e1b217773, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

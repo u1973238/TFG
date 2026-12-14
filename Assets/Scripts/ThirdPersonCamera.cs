@@ -22,21 +22,15 @@ public class ThirdPersonCamera : MonoBehaviour
     [Header("Ensenyar un lloc (palanques)")]
     public float showBlendTime = 0.6f; // Segons que tarda la càmera a anar-hi i a tornar
 
-    [Header("Escalada i ponts")]
+    [Header("Escalada")]
     [Tooltip("Quan l'aranya volta un tronc o una cantonada, la càmera gira amb ella (i continua mirant-la des del mateix costat)")]
     public bool followSurfaceTurns = true;
-    [Tooltip("Pels ponts de teranyina, la càmera es posa a poc a poc en la direcció del pont (0 = mai)")]
-    public float bridgeAlignSpeed = 2f;
-    [Tooltip("Segons sense moure la càmera abans que es posi en la direcció del pont")]
-    public float alignDelay = 1f;
 
     private Camera cameraComponent;
     private Rigidbody playerBody;
     private SpiderClimbing climbing;
-    private SpiderBridgeWalking bridgeWalking;
     private float baseFov;
     private Vector3 lastPlayerPosition;
-    private float lastLookTime = -10f;
     private float lastWallYaw;
     private bool hasWallYaw;
     private Vector3 headUp = Vector3.up; // Cap on queda el punt que mira la càmera: amunt a terra, cap enfora de la superfície quan escala
@@ -67,7 +61,6 @@ public class ThirdPersonCamera : MonoBehaviour
         {
             playerBody = playerTransform.GetComponent<Rigidbody>();
             climbing = playerTransform.GetComponent<SpiderClimbing>();
-            bridgeWalking = playerTransform.GetComponent<SpiderBridgeWalking>(); // L'afegeix SpiderClimbing en començar
             lastPlayerPosition = playerTransform.position;
         }
 
@@ -95,8 +88,19 @@ public class ThirdPersonCamera : MonoBehaviour
         Vector3 toPlayer = playerTransform.position - point;
         toPlayer.y = 0f;
         if (toPlayer.sqrMagnitude < 0.01f) toPlayer = -transform.forward;
-        Vector3 direction = (toPlayer.normalized + Vector3.up * 0.5f).normalized;
+        ShowFrom(point, (toPlayer.normalized + Vector3.up * 0.5f).normalized, viewDistance, duration);
+    }
 
+    // Com ShowPoint, però mirant el punt des de la direcció que es vulgui, i la càmera s'hi queda fins que es crida ReleasePoint
+    // (per exemple, mentre una marieta explica la història)
+    public void HoldView(Vector3 point, Vector3 direction, float viewDistance)
+    {
+        if (playerTransform == null || direction.sqrMagnitude < 0.0001f) return;
+        ShowFrom(point, direction.normalized, viewDistance, float.PositiveInfinity);
+    }
+
+    private void ShowFrom(Vector3 point, Vector3 direction, float viewDistance, float duration)
+    {
         // Si hi ha alguna cosa pel mig, la càmera s'hi acosta
         float distance = viewDistance;
         if (Physics.SphereCast(point, collisionRadius, direction, out RaycastHit hit, viewDistance, collisionLayers, QueryTriggerInteraction.Ignore))
@@ -110,6 +114,14 @@ public class ThirdPersonCamera : MonoBehaviour
         showDuration = Mathf.Max(duration, showBlendTime * 2f);
         if (!showing) inputReader.SetGameplayBlocked(true);
         showing = true;
+    }
+
+    // La càmera torna a l'aranya, amb la mateixa transició suau (si encara no havia arribat al lloc, torna des d'on és)
+    public void ReleasePoint()
+    {
+        if (!showing) return;
+        float elapsed = Time.time - showStartTime;
+        showDuration = Mathf.Min(showDuration, elapsed + Mathf.Min(elapsed, showBlendTime));
     }
 
     private void HandleLookInput(Vector2 input)
@@ -135,7 +147,6 @@ public class ThirdPersonCamera : MonoBehaviour
             yaw += lookInput.x * lookScale;
             // Amb «Invertir l'eix vertical» (menú d'opcions), moure amunt fa mirar avall
             pitch -= lookInput.y * lookScale * (GameSettings.InvertY ? -1f : 1f);
-            if (lookInput.sqrMagnitude > 0.0001f) lastLookTime = Time.unscaledTime;
             AssistSurfaces();
         }
 
@@ -190,29 +201,10 @@ public class ThirdPersonCamera : MonoBehaviour
         transform.SetPositionAndRotation(Vector3.Lerp(followPosition, showFrom, weight), Quaternion.Slerp(followRotation, showRotation, weight));
     }
 
-    // La càmera acompanya l'aranya quan no camina per terra:
-    //  - Escalant: si la paret gira (en voltar un tronc o una cantonada), la càmera gira igual i la continua mirant des del
-    //    mateix costat. No es posa sola de cara a la paret: on mira el jugador és on va W.
-    //  - Pels ponts: si el jugador fa una estona que no mou la càmera, es posa a poc a poc en la direcció del pont
-    //    (endavant o enrere, el que quedi més a prop), perquè W i S vagin al llarg del pont
+    // Escalant, la càmera acompanya l'aranya: si la paret gira (en voltar un tronc o una cantonada), la càmera gira igual
+    // i la continua mirant des del mateix costat. No es posa sola de cara a la paret: on mira el jugador és on va W
     private void AssistSurfaces()
     {
-        bool playerLooking = Time.unscaledTime - lastLookTime < alignDelay;
-
-        if (bridgeWalking != null && bridgeWalking.IsOnBridge)
-        {
-            hasWallYaw = false;
-            Vector3 axis = bridgeWalking.BridgeAxis;
-            axis.y = 0f;
-            if (bridgeAlignSpeed > 0f && !playerLooking && bridgeWalking.IsMoving && axis.sqrMagnitude > 0.05f)
-            {
-                float axisYaw = Mathf.Atan2(axis.x, axis.z) * Mathf.Rad2Deg;
-                if (Mathf.Abs(Mathf.DeltaAngle(yaw, axisYaw)) > 90f) axisYaw += 180f;
-                yaw = Mathf.LerpAngle(yaw, axisYaw, 1f - Mathf.Exp(-bridgeAlignSpeed * Time.deltaTime));
-            }
-            return;
-        }
-
         Vector3 normal = climbing != null && climbing.IsClimbing ? climbing.SurfaceNormal : Vector3.up;
         Vector3 flatNormal = new Vector3(normal.x, 0f, normal.z);
         if (!followSurfaceTurns || Mathf.Abs(normal.y) > 0.75f || flatNormal.sqrMagnitude < 0.01f)

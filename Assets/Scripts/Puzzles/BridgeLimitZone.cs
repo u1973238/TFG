@@ -6,9 +6,10 @@ using UnityEngine;
 [RequireComponent(typeof(BoxCollider))]
 public class BridgeLimitZone : MonoBehaviour
 {
-    [SerializeField] private int maxBridges = 2; // Ponts alhora dins de la zona; si se'n fa un de més, desapareix el més antic
+    [SerializeField] private int maxBridges = 2; // Ponts alhora dins de la zona (0 = sense límit); si se'n fa un de més, desapareix el més antic
     [SerializeField] private float maxBridgeLength = 0f; // Llargada màxima d'un pont dins de la zona (0 = la de sempre)
     [SerializeField] private bool showNotice = true; // Avisa el jugador del límit quan entra a la zona
+    [SerializeField] private string notice = ""; // Text de l'avís (si es deixa buit, se'n fa un a partir dels límits)
 
     private WebConnector connector;
     private int normalMaxBridges;
@@ -36,9 +37,20 @@ public class BridgeLimitZone : MonoBehaviour
 
         if (showNotice && MissionManager.Instance != null)
         {
-            string bridges = maxBridges == 1 ? "1 pont de teranyina" : maxBridges + " ponts de teranyina";
-            MissionManager.Instance.ShowNotification($"Aquí només pots tenir {bridges} alhora.", NotificationKind.Info);
+            string text = NoticeText();
+            if (text.Length > 0) MissionManager.Instance.ShowNotification(text, NotificationKind.Info);
         }
+    }
+
+    private string NoticeText()
+    {
+        if (!string.IsNullOrWhiteSpace(notice)) return notice;
+
+        string length = maxBridgeLength > 0f ? $"{maxBridgeLength:0.#} metres" : "";
+        if (maxBridges <= 0) return length.Length > 0 ? $"Aquí els ponts de teranyina fan com a molt {length}." : "";
+
+        string bridges = maxBridges == 1 ? "1 pont de teranyina" : maxBridges + " ponts de teranyina";
+        return length.Length > 0 ? $"Aquí només pots tenir {bridges} alhora, de {length} com a molt." : $"Aquí només pots tenir {bridges} alhora.";
     }
 
     private void OnTriggerExit(Collider other)

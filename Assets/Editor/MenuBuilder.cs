@@ -1,3 +1,4 @@
+using System.IO;
 using TMPro;
 using UnityEditor;
 using UnityEditor.Events;
@@ -11,28 +12,22 @@ using UnityEngine.UI;
 // Eina de l'editor que construeix tots els menús del joc amb el mateix estil:
 // menú principal, pausa, controls, opcions (amb pestanyes) i pantalla de victòria, ja connectats als scripts.
 // Es fa servir des del menú de Unity: Tools > TFG > Construir menús (es pot tornar a executar per refer-los)
+// Els colors, la lletra i les cantonades arrodonides són els del Quest Tracker (UIStyle): el groc per als títols i el botó triat
 public static class MenuBuilder
 {
     private const string GameTitle = "L'ARANYA"; // Canvia-ho pel nom del joc
     private const string GameSubtitle = "Un joc de plataformes amb teranyines";
     private const string RootName = "UI_Menus";
     private const string GameScenePath = "Assets/Scenes/Joc.unity";
+    private const string RoundedSpritePath = "Assets/UI/Arrodonit.png"; // El rectangle arrodonit del Quest Tracker, desat com a imatge
 
-    // Paleta: el vermell és el mateix de l'aranya i de la marieta
-    private static readonly Color DimColor = new Color(0f, 0f, 0f, 0.55f);
-    private static readonly Color PanelColor = new Color(0.07f, 0.09f, 0.11f, 0.94f);
-    private static readonly Color AccentColor = new Color32(0xF4, 0x43, 0x36, 0xFF);
-    private static readonly Color ButtonColor = new Color(0.17f, 0.2f, 0.23f, 1f);
-    private static readonly Color HoverColor = new Color(0.3f, 0.34f, 0.39f, 1f); // Pestanyes i caselles quan el ratolí hi passa per sobre
-    private static readonly Color TrackColor = new Color(0.25f, 0.28f, 0.32f, 1f);
-    private static readonly Color TextColor = new Color(0.96f, 0.96f, 0.96f, 1f);
-    private static readonly Color SubtleTextColor = new Color(0.72f, 0.76f, 0.8f, 1f);
-    private static readonly Color InactiveTabTextColor = new Color(0.55f, 0.6f, 0.65f, 1f);
+    // Radi de les cantonades (el panell de missions en fa 14 i els avisos, 16)
+    private const float CardRadius = 16f;
+    private const float ButtonRadius = 10f;
 
     private const float RowLabelWidth = 440f; // Amplada dels noms de les opcions: els controls queden alineats a la mateixa columna
 
     private static Sprite roundedSprite;
-    private static Sprite trackSprite;
     private static Sprite knobSprite;
 
     [MenuItem("Tools/TFG/Construir menús")]
@@ -81,8 +76,7 @@ public static class MenuBuilder
 
     private static void BuildMenus(PauseMenu pauseMenu, MenuVictoria victoria)
     {
-        roundedSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
-        trackSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Background.psd");
+        roundedSprite = LoadOrCreateRoundedSprite();
         knobSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
 
         Undo.SetCurrentGroupName("Construir menús");
@@ -125,9 +119,10 @@ public static class MenuBuilder
 
         // --- Menú principal ---
         GameObject mainScreen = CreateScreen(root.transform, "MenuPrincipal", 620, out Transform mainCard);
-        CreateText(mainCard, "Titol", GameTitle, 84, AccentColor, FontStyles.Bold, 100);
-        CreateText(mainCard, "Subtitol", GameSubtitle, 28, SubtleTextColor, FontStyles.Italic, 40);
-        CreateSpacer(mainCard, 20);
+        CreateTitle(mainCard, GameTitle, 84, 100);
+        CreateText(mainCard, "Subtitol", GameSubtitle, 28, UIStyle.Subtle, FontStyles.Italic, 40);
+        CreateLine(mainCard);
+        CreateSpacer(mainCard, 4);
         Button playButton = CreateButton(mainCard, "Jugar");
         Button mainControlsButton = CreateButton(mainCard, "Controls");
         Button mainOptionsButton = CreateButton(mainCard, "Opcions");
@@ -135,8 +130,9 @@ public static class MenuBuilder
 
         // --- Pausa ---
         GameObject pauseScreen = CreateScreen(root.transform, "MenuPausa", 620, out Transform pauseCard);
-        CreateText(pauseCard, "Titol", "PAUSA", 72, AccentColor, FontStyles.Bold, 90);
-        CreateSpacer(pauseCard, 10);
+        CreateTitle(pauseCard, "PAUSA", 72, 90);
+        CreateLine(pauseCard);
+        CreateSpacer(pauseCard, 4);
         Button resumeButton = CreateButton(pauseCard, "Continuar");
         Button pauseControlsButton = CreateButton(pauseCard, "Controls");
         Button pauseOptionsButton = CreateButton(pauseCard, "Opcions");
@@ -144,15 +140,17 @@ public static class MenuBuilder
 
         // --- Controls ---
         GameObject controlsScreen = CreateScreen(root.transform, "PantallaControls", 1150, out Transform controlsCard);
-        CreateText(controlsCard, "Titol", "CONTROLS", 64, AccentColor, FontStyles.Bold, 80);
-        TextMeshProUGUI controlsText = CreateText(controlsCard, "Taula", ControlsTable(), 28, TextColor, FontStyles.Normal, 430);
+        CreateTitle(controlsCard, "CONTROLS", 64, 80);
+        CreateLine(controlsCard);
+        TextMeshProUGUI controlsText = CreateText(controlsCard, "Taula", ControlsTable(), 28, UIStyle.Text, FontStyles.Normal, 430);
         controlsText.alignment = TextAlignmentOptions.TopLeft;
         controlsText.lineSpacing = 12f;
         Button controlsBackButton = CreateButton(controlsCard, "Tornar");
 
         // --- Opcions: una pestanya per a cada grup d'opcions ---
         GameObject optionsScreen = CreateScreen(root.transform, "PantallaOpcions", 1060, out Transform optionsCard);
-        CreateText(optionsCard, "Titol", "OPCIONS", 64, AccentColor, FontStyles.Bold, 80);
+        CreateTitle(optionsCard, "OPCIONS", 64, 80);
+        CreateLine(optionsCard);
 
         Transform tabBar = CreateTabBar(optionsCard);
         string[] tabNames = { "So", "Càmera", "Pantalla" };
@@ -186,9 +184,10 @@ public static class MenuBuilder
 
         // --- Victòria ---
         GameObject victoryScreen = CreateScreen(root.transform, "PantallaVictoria", 1000, out Transform victoryCard);
-        CreateText(victoryCard, "Titol", "HAS AJUDAT TOTS ELS ANIMALS!", 46, AccentColor, FontStyles.Bold, 80);
-        CreateText(victoryCard, "Subtitol", "Has completat totes les missions de l'illa.", 30, SubtleTextColor, FontStyles.Normal, 44);
-        TextMeshProUGUI timeText = CreateText(victoryCard, "Temps", "Temps: 00:00", 38, TextColor, FontStyles.Bold, 60);
+        CreateTitle(victoryCard, "HAS AJUDAT TOTS ELS ANIMALS!", 42, 80);
+        CreateLine(victoryCard);
+        CreateText(victoryCard, "Subtitol", "Has completat totes les missions de l'illa.", 30, UIStyle.Subtle, FontStyles.Normal, 44);
+        TextMeshProUGUI timeText = CreateText(victoryCard, "Temps", "Temps: 00:00", 38, UIStyle.Text, FontStyles.Bold, 60);
         CreateSpacer(victoryCard, 10);
         Button victoryMenuButton = CreateButton(victoryCard, "Menú principal");
         Button victoryQuitButton = CreateButton(victoryCard, "Sortir");
@@ -253,7 +252,7 @@ public static class MenuBuilder
         {
             tabPages[i].SetActive(i == 0);
             tabIndicators[i].SetActive(i == 0);
-            tabLabels[i].color = i == 0 ? TextColor : InactiveTabTextColor;
+            tabLabels[i].color = i == 0 ? UIStyle.Text : UIStyle.Inactive;
         }
 
         Undo.CollapseUndoOperations(undoGroup);
@@ -278,7 +277,7 @@ public static class MenuBuilder
 
     private static string ControlsTable()
     {
-        string accent = "#" + ColorUtility.ToHtmlStringRGB(AccentColor);
+        string accent = "#" + ColorUtility.ToHtmlStringRGB(UIStyle.Gold);
         string[,] rows =
         {
             { "Moure / Escalar", "W A S D", "Joystick esquerre" },
@@ -324,7 +323,7 @@ public static class MenuBuilder
         GameObject screen = CreateUIObject(screenName, parent);
         Stretch(screen.GetComponent<RectTransform>());
         Image dim = screen.AddComponent<Image>();
-        dim.color = DimColor;
+        dim.color = UIStyle.Dim;
 
         GameObject cardObject = CreateUIObject("Targeta", screen.transform);
         RectTransform cardRect = cardObject.GetComponent<RectTransform>();
@@ -333,10 +332,9 @@ public static class MenuBuilder
         cardRect.pivot = new Vector2(0.5f, 0.5f);
         cardRect.sizeDelta = new Vector2(cardWidth, 0f);
 
+        // La targeta és com el panell de les missions
         Image cardImage = cardObject.AddComponent<Image>();
-        cardImage.sprite = roundedSprite;
-        cardImage.type = Image.Type.Sliced;
-        cardImage.color = PanelColor;
+        SetRounded(cardImage, UIStyle.Panel, CardRadius);
 
         Shadow shadow = cardObject.AddComponent<Shadow>();
         shadow.effectColor = new Color(0f, 0f, 0f, 0.5f);
@@ -374,6 +372,30 @@ public static class MenuBuilder
         return text;
     }
 
+    // Títol de pantalla: en groc i amb les lletres separades, com «MISSIONS» al Quest Tracker.
+    // Sempre en una sola línia: si no hi cap (per exemple, «HAS AJUDAT TOTS ELS ANIMALS!»), la lletra es fa una mica més petita
+    private static TextMeshProUGUI CreateTitle(Transform parent, string content, float size, float height)
+    {
+        TextMeshProUGUI title = CreateText(parent, "Titol", content, size, UIStyle.Gold, FontStyles.Bold, height);
+        title.characterSpacing = UIStyle.TitleSpacing;
+        title.textWrappingMode = TextWrappingModes.NoWrap;
+        title.enableAutoSizing = true;
+        title.fontSizeMin = size * 0.6f;
+        title.fontSizeMax = size;
+        return title;
+    }
+
+    // Ratlla fina de sota del títol, com la de sota de «MISSIONS»
+    private static void CreateLine(Transform parent)
+    {
+        GameObject go = CreateUIObject("Ratlla", parent);
+        Image line = go.AddComponent<Image>();
+        line.color = UIStyle.Line;
+        line.raycastTarget = false;
+        LayoutElement element = go.AddComponent<LayoutElement>();
+        element.preferredHeight = 1f;
+    }
+
     private static void CreateSpacer(Transform parent, float height)
     {
         GameObject go = CreateUIObject("Espai", parent);
@@ -381,22 +403,20 @@ public static class MenuBuilder
         element.preferredHeight = height;
     }
 
-    // Botó arrodonit: gris fosc en repòs i vermell quan el ratolí hi passa per sobre o està seleccionat amb el comandament
-    private static Button CreateButton(Transform parent, string label)
+    // Botó arrodonit: gris fosc en repòs i groc, amb el text fosc, quan el ratolí hi passa per sobre o està triat amb el comandament
+    private static Button CreateButton(Transform parent, string label, bool goldHighlight = true)
     {
         GameObject go = CreateUIObject("Boto_" + label, parent);
         Image image = go.AddComponent<Image>();
-        image.sprite = roundedSprite;
-        image.type = Image.Type.Sliced;
-        image.color = Color.white;
+        SetRounded(image, Color.white, ButtonRadius);
 
         Button button = go.AddComponent<Button>();
         button.targetGraphic = image;
         ColorBlock colors = button.colors;
-        colors.normalColor = ButtonColor;
-        colors.highlightedColor = AccentColor;
-        colors.selectedColor = AccentColor;
-        colors.pressedColor = new Color(AccentColor.r * 0.75f, AccentColor.g * 0.75f, AccentColor.b * 0.75f, 1f);
+        colors.normalColor = UIStyle.ButtonIdle;
+        colors.highlightedColor = UIStyle.Gold;
+        colors.selectedColor = UIStyle.Gold;
+        colors.pressedColor = new Color(UIStyle.Gold.r * 0.8f, UIStyle.Gold.g * 0.8f, UIStyle.Gold.b * 0.8f, 1f);
         colors.disabledColor = new Color(0.3f, 0.3f, 0.3f, 0.5f);
         colors.colorMultiplier = 1f;
         colors.fadeDuration = 0.08f;
@@ -410,10 +430,17 @@ public static class MenuBuilder
         TextMeshProUGUI text = labelObject.AddComponent<TextMeshProUGUI>();
         text.text = label;
         text.fontSize = 32;
-        text.color = TextColor;
+        text.color = UIStyle.Text;
         text.fontStyle = FontStyles.Bold;
         text.alignment = TextAlignmentOptions.Center;
         text.raycastTarget = false;
+
+        // Sobre el groc, el text blanc no es llegiria: es posa fosc
+        if (goldHighlight)
+        {
+            ButtonLabelColor labelColor = go.AddComponent<ButtonLabelColor>();
+            SetObject(labelColor, "label", text);
+        }
 
         return button;
     }
@@ -434,18 +461,20 @@ public static class MenuBuilder
         return bar.transform;
     }
 
-    // Pestanya: un botó amb una ratlla vermella a sota que indica quina està triada
+    // Pestanya: un botó amb una ratlla groga a sota que indica quina està triada.
+    // En passar-hi per sobre només s'aclareix (el color del text el porta l'OptionsMenu: blanc si està triada i gris si no)
     private static Button CreateTabButton(Transform parent, string label, out GameObject indicator, out TextMeshProUGUI text)
     {
-        Button button = CreateButton(parent, label);
+        Button button = CreateButton(parent, label, false);
         button.gameObject.name = "Pestanya_" + label;
         LayoutElement element = button.GetComponent<LayoutElement>();
         element.preferredHeight = 60f;
         element.flexibleWidth = 1f;
 
         ColorBlock colors = button.colors;
-        colors.highlightedColor = HoverColor;
-        colors.selectedColor = HoverColor;
+        colors.highlightedColor = UIStyle.ButtonHover;
+        colors.selectedColor = UIStyle.ButtonHover;
+        colors.pressedColor = UIStyle.ButtonIdle;
         button.colors = colors;
 
         text = button.GetComponentInChildren<TextMeshProUGUI>();
@@ -459,7 +488,7 @@ public static class MenuBuilder
         rect.offsetMin = new Vector2(20f, 6f);
         rect.offsetMax = new Vector2(-20f, 12f);
         Image image = indicator.AddComponent<Image>();
-        image.color = AccentColor;
+        SetRounded(image, UIStyle.Gold, 3f);
         image.raycastTarget = false;
 
         return button;
@@ -494,7 +523,7 @@ public static class MenuBuilder
         LayoutElement rowElement = row.AddComponent<LayoutElement>();
         rowElement.preferredHeight = 56f;
 
-        TextMeshProUGUI text = CreateText(row.transform, "Nom", label, 28, TextColor, FontStyles.Normal, 56);
+        TextMeshProUGUI text = CreateText(row.transform, "Nom", label, 28, UIStyle.Text, FontStyles.Normal, 56);
         text.alignment = TextAlignmentOptions.MidlineLeft;
         text.textWrappingMode = TextWrappingModes.NoWrap;
         LayoutElement textElement = text.GetComponent<LayoutElement>();
@@ -512,21 +541,18 @@ public static class MenuBuilder
         LayoutElement boxElement = box.AddComponent<LayoutElement>();
         boxElement.preferredWidth = 44f;
         boxElement.preferredHeight = 44f;
+        // La casella té el fons de les barres del Quest Tracker (blanc mig transparent), que s'aclareix en passar-hi per sobre
         Image boxImage = box.AddComponent<Image>();
-        boxImage.sprite = roundedSprite;
-        boxImage.type = Image.Type.Sliced;
-        boxImage.color = Color.white;
+        SetRounded(boxImage, Color.white, 8f);
 
         GameObject mark = CreateUIObject("Marca", box.transform);
         RectTransform markRect = mark.GetComponent<RectTransform>();
         Stretch(markRect);
         markRect.offsetMin = new Vector2(9f, 9f);
         markRect.offsetMax = new Vector2(-9f, -9f);
-        // Quan l'opció està activada, la casella s'omple amb un quadrat vermell
+        // Quan l'opció està activada, la casella s'omple amb un quadrat groc
         Image markImage = mark.AddComponent<Image>();
-        markImage.sprite = roundedSprite;
-        markImage.type = Image.Type.Sliced;
-        markImage.color = AccentColor;
+        SetRounded(markImage, UIStyle.Gold, 5f);
         markImage.raycastTarget = false;
 
         Toggle toggle = box.AddComponent<Toggle>();
@@ -534,10 +560,10 @@ public static class MenuBuilder
         toggle.graphic = markImage;
         toggle.isOn = value;
         ColorBlock colors = toggle.colors;
-        colors.normalColor = TrackColor;
-        colors.highlightedColor = HoverColor;
-        colors.selectedColor = HoverColor;
-        colors.pressedColor = ButtonColor;
+        colors.normalColor = UIStyle.Track;
+        colors.highlightedColor = UIStyle.TrackHover;
+        colors.selectedColor = UIStyle.TrackHover;
+        colors.pressedColor = UIStyle.Track;
         colors.fadeDuration = 0.08f;
         toggle.colors = colors;
 
@@ -554,7 +580,7 @@ public static class MenuBuilder
         Transform row = CreateRow(parent, label);
 
         previous = CreateArrowButton(row, "<", "Boto_Anterior");
-        TextMeshProUGUI valueText = CreateText(row, "Valor", value, 28, TextColor, FontStyles.Bold, 56);
+        TextMeshProUGUI valueText = CreateText(row, "Valor", value, 28, UIStyle.Text, FontStyles.Bold, 56);
         valueText.GetComponent<LayoutElement>().flexibleWidth = 1f;
         next = CreateArrowButton(row, ">", "Boto_Seguent");
 
@@ -571,7 +597,7 @@ public static class MenuBuilder
         return button;
     }
 
-    // Fila amb un control lliscant i el seu valor al costat
+    // Fila amb un control lliscant i el seu valor al costat. La barra és com les del Quest Tracker: fons blanc mig transparent i groc a dins
     private static Slider CreateSliderRow(Transform parent, string label, float min, float max, float value, bool asPercentage)
     {
         Transform row = CreateRow(parent, label);
@@ -588,9 +614,7 @@ public static class MenuBuilder
         backgroundRect.offsetMin = Vector2.zero;
         backgroundRect.offsetMax = Vector2.zero;
         Image backgroundImage = background.AddComponent<Image>();
-        backgroundImage.sprite = trackSprite;
-        backgroundImage.type = Image.Type.Sliced;
-        backgroundImage.color = TrackColor;
+        SetRounded(backgroundImage, UIStyle.Track, 6f);
 
         GameObject fillArea = CreateUIObject("Zona_Ple", sliderObject.transform);
         RectTransform fillAreaRect = fillArea.GetComponent<RectTransform>();
@@ -602,9 +626,7 @@ public static class MenuBuilder
         RectTransform fillRect = fill.GetComponent<RectTransform>();
         fillRect.sizeDelta = new Vector2(10f, 0f);
         Image fillImage = fill.AddComponent<Image>();
-        fillImage.sprite = trackSprite;
-        fillImage.type = Image.Type.Sliced;
-        fillImage.color = AccentColor;
+        SetRounded(fillImage, UIStyle.Gold, 6f);
 
         GameObject handleArea = CreateUIObject("Zona_Nansa", sliderObject.transform);
         RectTransform handleAreaRect = handleArea.GetComponent<RectTransform>();
@@ -627,12 +649,14 @@ public static class MenuBuilder
         slider.minValue = min;
         slider.maxValue = max;
         slider.value = value;
+        // La nansa es torna groga en passar-hi per sobre o quan està triada amb el comandament
         ColorBlock colors = slider.colors;
-        colors.highlightedColor = new Color(1f, 0.8f, 0.78f, 1f);
-        colors.selectedColor = new Color(1f, 0.8f, 0.78f, 1f);
+        colors.highlightedColor = UIStyle.Gold;
+        colors.selectedColor = UIStyle.Gold;
+        colors.pressedColor = new Color(UIStyle.Gold.r * 0.8f, UIStyle.Gold.g * 0.8f, UIStyle.Gold.b * 0.8f, 1f);
         slider.colors = colors;
 
-        TextMeshProUGUI valueText = CreateText(row, "Valor", "", 26, SubtleTextColor, FontStyles.Normal, 56);
+        TextMeshProUGUI valueText = CreateText(row, "Valor", "", 26, UIStyle.Subtle, FontStyles.Normal, 56);
         valueText.alignment = TextAlignmentOptions.MidlineRight;
         valueText.textWrappingMode = TextWrappingModes.NoWrap;
         valueText.GetComponent<LayoutElement>().preferredWidth = 100f;
@@ -647,6 +671,47 @@ public static class MenuBuilder
     }
 
     // --- Ajudes ---
+
+    // Rectangle amb les cantonades arrodonides del radi que es vulgui, com al Quest Tracker
+    private static void SetRounded(Image image, Color color, float radius)
+    {
+        image.sprite = roundedSprite;
+        image.type = Image.Type.Sliced;
+        image.pixelsPerUnitMultiplier = UIStyle.RoundedCornerPixels / radius;
+        image.color = color;
+    }
+
+    // El rectangle arrodonit del Quest Tracker (UIStyle), desat com a imatge del projecte perquè els menús de l'escena el puguin fer servir.
+    // Si ja existeix, es fa servir el que hi ha
+    private static Sprite LoadOrCreateRoundedSprite()
+    {
+        Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(RoundedSpritePath);
+        if (sprite != null) return sprite;
+
+        Directory.CreateDirectory(Path.GetDirectoryName(RoundedSpritePath));
+        Texture2D texture = UIStyle.CreateRoundedTexture();
+        File.WriteAllBytes(RoundedSpritePath, texture.EncodeToPNG());
+        Object.DestroyImmediate(texture);
+        AssetDatabase.ImportAsset(RoundedSpritePath, ImportAssetOptions.ForceSynchronousImport);
+
+        TextureImporter importer = (TextureImporter)AssetImporter.GetAtPath(RoundedSpritePath);
+        importer.textureType = TextureImporterType.Sprite;
+        importer.spriteImportMode = SpriteImportMode.Single;
+        importer.spritePixelsPerUnit = 100f;
+        importer.spriteBorder = Vector4.one * UIStyle.RoundedBorderPixels;
+        importer.mipmapEnabled = false;
+        importer.alphaIsTransparency = true;
+        importer.wrapMode = TextureWrapMode.Clamp;
+        importer.filterMode = FilterMode.Bilinear;
+        importer.textureCompression = TextureImporterCompression.Uncompressed;
+        TextureImporterSettings settings = new TextureImporterSettings();
+        importer.ReadTextureSettings(settings);
+        settings.spriteMeshType = SpriteMeshType.FullRect;
+        importer.SetTextureSettings(settings);
+        importer.SaveAndReimport();
+
+        return AssetDatabase.LoadAssetAtPath<Sprite>(RoundedSpritePath);
+    }
 
     private static Object GetObject(Object target, string propertyName)
     {

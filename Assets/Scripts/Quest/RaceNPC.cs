@@ -10,10 +10,16 @@ public class RaceNPC : MonoBehaviour
     [SerializeField] private GameObject visualPrompt; // El cartell de [E] Parlar
 
     private bool playerInRange = false;
+    private MissionNPC missionNPC;
 
     void Start()
     {
-        inputReader.interactEvent += HandleInteraction;
+        // Si també dona la missió, la cursa comença quan s'acaba la conversa (abans es llegeix què cal fer);
+        // si no, en prémer E
+        missionNPC = GetComponent<MissionNPC>();
+        if (missionNPC != null) missionNPC.ConversationFinished += TryStartRace;
+        else inputReader.interactEvent += HandleInteraction;
+
         if (visualPrompt != null) visualPrompt.SetActive(false);
 
         // L'animació s'afegeix sola si el prefab encara no la té
@@ -22,14 +28,17 @@ public class RaceNPC : MonoBehaviour
 
     void OnDestroy()
     {
-        inputReader.interactEvent -= HandleInteraction;
+        if (missionNPC != null) missionNPC.ConversationFinished -= TryStartRace;
+        else inputReader.interactEvent -= HandleInteraction;
     }
 
     private void HandleInteraction()
     {
-        if (!playerInRange) return;
+        if (playerInRange) TryStartRace();
+    }
 
-        MissionNPC missionNPC = GetComponent<MissionNPC>();
+    private void TryStartRace()
+    {
         MissionData mission = missionNPC != null ? missionNPC.missionToGive : null;
         bool canRace = mission == null || (!mission.isCompleted && (mission.isActive || MissionManager.Instance == null || MissionManager.Instance.CanAccept(mission)));
 
@@ -45,7 +54,8 @@ public class RaceNPC : MonoBehaviour
         if (other.CompareTag("Player"))
         {
             playerInRange = true;
-            if (visualPrompt != null) visualPrompt.SetActive(true);
+            // Si també és una MissionNPC, el cartell el porta ella (s'amaga mentre parla)
+            if (visualPrompt != null && missionNPC == null) visualPrompt.SetActive(true);
         }
     }
 
@@ -54,7 +64,7 @@ public class RaceNPC : MonoBehaviour
         if (other.CompareTag("Player"))
         {
             playerInRange = false;
-            if (visualPrompt != null) visualPrompt.SetActive(false);
+            if (visualPrompt != null && missionNPC == null) visualPrompt.SetActive(false);
         }
     }
 }

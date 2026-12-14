@@ -16,7 +16,7 @@ public class ObjectiveMarker : MonoBehaviour
     private const float HideDistance = 4f; // Quan l'aranya ja hi és, el marcador s'amaga
     private const float NpcHeight = 2.2f; // Sobre els NPCs (i els animals atrapats), el marcador va per sobre del cap
 
-    private static readonly Color MarkerColor = new Color(1f, 0.84f, 0.29f); // El groc del Quest Tracker i dels indicadors dels NPCs
+    private static readonly Color MarkerColor = UIStyle.Gold; // El groc del Quest Tracker, dels menús i dels indicadors dels NPCs
     private static readonly Color LabelColor = new Color(1f, 1f, 1f, 0.9f);
     private static bool hooked = false;
     private static Sprite triangleSprite;
@@ -120,6 +120,7 @@ public class ObjectiveMarker : MonoBehaviour
         RingCircuit[] circuits = FindObjectsByType<RingCircuit>();
         Fly[] flies = FindObjectsByType<Fly>();
         PlatformLinkTrigger[] rescues = FindObjectsByType<PlatformLinkTrigger>();
+        RescueRoute[] routes = FindObjectsByType<RescueRoute>();
         PuzzleMover[] movers = FindObjectsByType<PuzzleMover>();
         TimeTrialChallenge[] races = FindObjectsByType<TimeTrialChallenge>();
 
@@ -146,6 +147,14 @@ public class ObjectiveMarker : MonoBehaviour
             foreach (PlatformLinkTrigger rescue in rescues)
                 if (rescue.MissionID == id && !rescue.IsRescued)
                     found |= Consider(rescue.RescuedAnimal != null ? rescue.RescuedAnimal.position + Vector3.up * NpcHeight : rescue.transform.position, mission.title, ref best);
+            foreach (RescueRoute route in routes)
+            {
+                // Una ruta de rescat: el primer buit que encara no té pont (o, si ja estan tots fets, l'animal)
+                if (route.MissionID != id || route.IsRescued) continue;
+                Transform gap = route.NextGap;
+                if (gap != null) found |= Consider(gap.position, mission.title, ref best);
+                else if (route.RescuedAnimal != null) found |= Consider(route.RescuedAnimal.position + Vector3.up * NpcHeight, mission.title, ref best);
+            }
             foreach (PuzzleMover mover in movers)
                 if (mover.MissionOnOpen == mission && !mover.IsOpen) found |= Consider(mover.transform.position, mission.title, ref best);
             foreach (TimeTrialChallenge race in races)

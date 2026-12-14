@@ -13,10 +13,11 @@ MonoBehaviour:
   m_Name: Missio_Lista_Plataformas
   m_EditorClassIdentifier: Assembly-CSharp::MissionData
   missionID: conectar_plataformas
-  title: "Salva l'animal atrapat"
-  description: "El jugador ha de connectar les plataformes amb un pont de teranyina perqu\xE8 l'animal atrapat pugui baixar."
-  objective: "Uneix les plataformes amb un pont"
-  requiredAmount: 1
+  title: Salva l'animal atrapat
+  description: "El jugador ha d'unir amb ponts de teranyina, una darrere l'altra,
+    les illetes que porten fins a l'animal atrapat perqu\xE8 pugui tornar caminant."
+  objective: Uneix les illetes amb ponts fins a l'animal atrapat
+  requiredAmount: 3
   requiresHandIn: 1
   reward: 3
   rewardValue: 0.2

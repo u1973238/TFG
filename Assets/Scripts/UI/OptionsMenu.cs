@@ -18,8 +18,8 @@ public class OptionsMenu : MonoBehaviour
 
     [Header("Pestanyes")]
     [SerializeField] private Tab[] tabs;
-    [SerializeField] private Color activeTabTextColor = new Color(0.96f, 0.96f, 0.96f, 1f);
-    [SerializeField] private Color inactiveTabTextColor = new Color(0.55f, 0.6f, 0.65f, 1f);
+    [SerializeField] private Color activeTabTextColor = UIStyle.Text;
+    [SerializeField] private Color inactiveTabTextColor = UIStyle.Inactive;
 
     [Header("So")]
     [SerializeField] private Slider masterSlider;

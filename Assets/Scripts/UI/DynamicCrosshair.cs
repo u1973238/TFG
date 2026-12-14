@@ -21,6 +21,8 @@ public class DynamicCrosshair : MonoBehaviour
     [Header("Connector de Ponts (opcional, es busca sol)")]
     [SerializeField] private WebConnector webConnector;
 
+    private ThirdPersonCamera followCamera;
+
     void Start()
     {
         if (webConnector == null) webConnector = FindAnyObjectByType<WebConnector>();
@@ -29,11 +31,17 @@ public class DynamicCrosshair : MonoBehaviour
             GameObject playerObject = GameObject.FindGameObjectWithTag("Player");
             if (playerObject != null) player = playerObject.transform;
         }
+        if (cam != null) followCamera = cam.GetComponent<ThirdPersonCamera>();
     }
 
     void Update()
     {
         if (cam == null || crosshairImage == null) return;
+
+        // Mentre algú parla o la càmera ensenya un lloc, no es pot apuntar: el punt de mira s'amaga
+        bool hidden = DialogueUI.IsOpen || (followCamera != null && followCamera.IsShowingPoint);
+        crosshairImage.enabled = !hidden;
+        if (hidden) return;
 
         // Si hi ha un pont a mig fer, el punt de mira indica si el segon punt és vàlid
         if (webConnector != null && webConnector.HasPendingAnchor)

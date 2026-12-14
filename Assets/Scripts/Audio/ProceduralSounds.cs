@@ -31,6 +31,7 @@ public static class ProceduralSounds
             case "jump": return SpiderJump(clipName);
             case "land": return SpiderLand(clipName);
             case "plate": return Thump(clipName, 0.15f, 120f, 0.6f);
+            case "splash": return Noise(clipName, 0.5f, 6f, 0.3f, 0.6f); // Caure a l'aigua: un esquitx curt de soroll suau
             case "web_shoot": return Thwip(clipName, 0.18f);
             case "web_attach": return Sweep(clipName, 0.09f, 950f, 900f, 45f, 0.4f);
             case "web_release": return Sweep(clipName, 0.1f, 600f, 350f, 35f, 0.3f);

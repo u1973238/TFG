@@ -325,6 +325,10 @@ public class GrassField : MonoBehaviour
         {
             if (rescue.RescuedAnimal != null) points.Add(rescue.RescuedAnimal.position);
         }
+        foreach (RescueRoute route in FindObjectsByType<RescueRoute>())
+        {
+            if (route.RescuedAnimal != null) points.Add(route.RescuedAnimal.position);
+        }
         return points;
     }
 

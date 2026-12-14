@@ -224,6 +224,13 @@ public class MissionManager : MonoBehaviour
         // Si el bucle acaba i TOTES les missions estan lliurades:
         //Debug.Log("TOTES LES MISSIONS COMPLETADES");
 
+        // Abans de la pantalla de victòria, la marieta guia tanca la història (si n'hi ha)
+        if (StoryDirector.PlayEnding(MostrarVictoria)) return;
+        MostrarVictoria();
+    }
+
+    private void MostrarVictoria()
+    {
         if (MenuVictoria.Instance != null)
         {
             MenuVictoria.Instance.MostrarPantallaVictoria();

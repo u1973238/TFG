@@ -58,6 +58,9 @@ public class SpiderLocomotion : MonoBehaviour
         bodyAnimator = GetComponent<SpiderBodyAnimator>();
         if (bodyAnimator == null) bodyAnimator = gameObject.AddComponent<SpiderBodyAnimator>();
 
+        // I la de les potes també (per ajustar-la a l'inspector, es pot afegir el component al Player)
+        if (GetComponent<SpiderLegAnimator>() == null) gameObject.AddComponent<SpiderLegAnimator>();
+
         // La física va a 50 Hz i la pantalla a 60 o més: la interpolació suavitza el moviment visual entre passos de física
         rb.interpolation = RigidbodyInterpolation.Interpolate;
 
@@ -248,12 +251,17 @@ public class SpiderLocomotion : MonoBehaviour
 
     private void CheckFallOutOfMap()
     {
-        if (rb.position.y > killHeight) return;
-
         // L'aranya ha caigut fora del mapa: la tornem a l'últim punt segur on estava a terra
+        if (rb.position.y <= killHeight) Respawn();
+    }
+
+    // Torna l'aranya a l'últim punt segur on estava a terra (si cau del mapa o a l'aigua del mar)
+    public void Respawn()
+    {
         if (swinging != null) swinging.ReleaseWeb();
         rb.linearVelocity = Vector3.zero;
         rb.position = lastSafePosition + Vector3.up * 0.5f;
+        transform.position = rb.position;
     }
 }
 

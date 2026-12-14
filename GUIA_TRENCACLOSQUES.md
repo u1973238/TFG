@@ -183,6 +183,17 @@ Vola seguint els punts de la ruta (`Punt_1`…`Punt_4`). En pots afegir o treure
 - *Mission ID* és **un text**: ha de ser exactament l'identificador de la missió (`conectar_plataformas` per a «Salva l'animal atrapat»).
 - **Per a diversos animals**, posa una zona per animal i, a la missió, *Required Amount* igual al nombre de zones.
 
+### Ruta de rescat (`RescueRoute`)
+
+Com la zona de rescat, però l'animal és lluny i cal unir **diverses plataformes, una darrere l'altra**. La missió «Salva l'animal atrapat» la fa servir des que es va executar *Tools > TFG > Ruta de rescat amb illetes*, que allunya l'illa de l'animal, hi posa dues illetes pel mig i crea l'objecte `RutaRescat`.
+
+- **Plataformes** (*Platforms*): en ordre, de la de l'animal fins a la segura. Cada parella seguida és un buit, i cada buit necessita un pont que comenci a una plataforma i acabi a la següent. Un pont que se'n salta alguna no compta.
+- **La missió** ha de tenir *Required Amount* igual al nombre de buits (plataformes − 1). Cada pont suma 1, també els que s'hagin fet abans de parlar amb l'NPC.
+- **L'animal avança a mesura que hi ha ponts:** creua el primer, camina per la illeta fins al següent i, si encara no hi és, s'hi espera. A l'última plataforma va fins a *Safe Point* (`Lloc segur`, al costat de la Laia).
+- **Punts dels buits** (*Gap Markers*, `Buit 1`…): la fletxa de l'objectiu assenyala el primer buit sense pont.
+- **Zona de ponts curts:** dins seu, els ponts fan com a molt 20 m, de manera que no se'n pot fer cap de llarg que se salti les illetes (`BridgeLimitZone` amb *Max Bridges* = 0, que vol dir sense límit de ponts).
+- Per afegir-hi una illeta: duplica'n una, col·loca-la i afegeix-la a *Platforms* (i un punt a *Gap Markers*); després, puja *Required Amount* de la missió.
+
 ### Objectes per recollir i cèrcols (`MissionCollectible` i `RingCircuit`)
 
 - **`MissionCollectible`** (prefabs `Collectible` i `AroAeri`): quan l'aranya el toca, suma *Value* a la missió *Target Mission ID* i desapareix.

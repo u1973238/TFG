@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dbf4510c293149eea626dab7bce9cd6e, type: 3}
+  m_Name: Historia
+  m_EditorClassIdentifier: Assembly-CSharp::StoryData
+  playIntro: 1
+  guideMission: {fileID: 11400000, guid: bfc3561e40318994bab422d48bc31d13, type: 2}
+  introLines:
+  - "Ei, tu! S\xED, s\xED, tu, l'aranya! Vine, no tinguis por!"
+  - "Has arribat amb el vent de la tempesta, oi? Jo soc l'\xC0via Marieta. Benvinguda
+    a la nostra illa!"
+  - "La tempesta d'ahir ens ho va capgirar tot: portes encallades, coses escampades...
+    i alg\xFA s'ha quedat atrapat!"
+  - "Les marietes volem, per\xF2 no tenim prou for\xE7a per moure portes ni roques.
+    Tu, en canvi, tens fil de teranyina!"
+  - "Alguns ve\xEFns encara tenen una mica de por de les aranyes... Si els ajudes,
+    segur que canviaran d'idea."
+  - "Les marietes que necessiten ajuda tenen un \xAB!\xBB a sobre del cap. Comen\xE7a
+    per mi: acosta't, que t'ensenyo la porta!"
+  introHint: "Parla amb les marietes que tenen un \xAB!\xBB a sobre del cap"
+  endingLines:
+  - Ho has aconseguit! Has ajudat totes les marietes de l'illa!
+  - "Les portes tornen a obrir-se, ho hem recuperat tot i ja no hi ha ning\xFA atrapat."
+  - "I mira: ja ning\xFA no et t\xE9 por. Ara aquesta illa tamb\xE9 \xE9s casa teva!"
+  defaultName: Marieta
+  characters:
+  - mission: {fileID: 11400000, guid: bfc3561e40318994bab422d48bc31d13, type: 2}
+    name: "\xC0via Marieta"
+  - mission: {fileID: 11400000, guid: c74c6057c33e3184fb0ebbfce14fd3cc, type: 2}
+    name: Pol
+  - mission: {fileID: 11400000, guid: 360924621365ee24e9d7273477cfcde7, type: 2}
+    name: Laia
+  - mission: {fileID: 11400000, guid: d28244d902dccf142a1e28ac853f1813, type: 2}
+    name: Max
+  - mission: {fileID: 11400000, guid: 40a11559749f9ef46942d9d656b7ef84, type: 2}
+    name: Bruna
+  - mission: {fileID: 11400000, guid: 09cc6512c783178438a9e0a3fe155bef, type: 2}
+    name: Nil

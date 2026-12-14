@@ -60,16 +60,13 @@ public class SpiderClimbing : MonoBehaviour
     public Vector3 SurfaceNormal => wallNormal;
     public bool IsMovingOnSurface => isClimbing && moveInput.sqrMagnitude > 0.01f;
     public float TimeOnSurface => isClimbing ? Time.time - climbStartTime : 0f;
-    // Per a SpiderBridgeWalking
-    public InputReader InputSource => inputReader;
-    public float BodyRadius => bodyRadius;
-    public LayerMask ClimbableLayers => climbableLayers;
-    public bool Suspended { get; private set; } // Mentre camina per un pont, l'escalada no fa res
     private float lastSurfaceTime;
     private bool hasSurfaceHit;
     private Vector3 surfacePoint;
     private Vector3 surfaceHitNormal;
     private Collider surfaceCollider;
+    private const float overhangReachTime = 0.35f; // Segons que té per arribar a una paret que comença més amunt que ella
+    private bool startedBelow; // S'acaba d'enganxar a una paret d'aquestes
 
     // Direcció de moviment sobre la superfície mentre es manté premuda la mateixa direcció
     private Vector3 heldDirection;
@@ -92,9 +89,6 @@ public class SpiderClimbing : MonoBehaviour
         rb = GetComponent<Rigidbody>();
         locomotion = GetComponent<SpiderLocomotion>();
         swinging = GetComponent<SpiderSwingingSimple>();
-
-        // Caminar pels ponts de teranyina: si l'aranya no ho té, s'hi afegeix sol
-        if (GetComponent<SpiderBridgeWalking>() == null) gameObject.AddComponent<SpiderBridgeWalking>();
     }
     void Start()
     {
@@ -136,12 +130,6 @@ public class SpiderClimbing : MonoBehaviour
 
     void FixedUpdate()
     {
-        if (Suspended)
-        {
-            ResetMeshRotation();
-            return;
-        }
-
         DetectWall();
 
         if (isClimbing)
@@ -162,6 +150,7 @@ public class SpiderClimbing : MonoBehaviour
         if (!isClimbing && Time.time < climbBlockedUntil) return;
 
         bool hitSomething = false;
+        startedBelow = false;
         bool reachedGround = false; // Escalant, té terra per caminar just al davant
         RaycastHit hitInfo;
         Vector3 targetNormal = wallNormal;
@@ -178,17 +167,28 @@ public class SpiderClimbing : MonoBehaviour
         if (!isClimbing)
         {
             Debug.DrawRay(bodyPosition, bodyForward * detectionRange, Color.blue);
-            // Els rajos no veuen els ponts de teranyina: s'hi camina amb SpiderBridgeWalking
-            hitSomething = WebBridge.RaycastIgnoringBridges(bodyPosition, bodyForward, out hitInfo, detectionRange, climbableLayers);
+            hitSomething = Physics.Raycast(bodyPosition, bodyForward, out hitInfo, detectionRange, climbableLayers);
             // Al terra pla o amb poc pendent no s'hi enganxa: hi camina (SpiderLocomotion)
             if (hitSomething && IsWalkableGround(hitInfo)) hitSomething = false;
             if (hitSomething) targetNormal = hitInfo.normal;
+            // Els ponts de teranyina també s'escalen, com una paret: s'hi enganxa en tocar-los per sobre o per sota
+            else if (TouchingBridge(bodyPosition, out Vector3 bridgeNormal))
+            {
+                hitSomething = true;
+                targetNormal = bridgeNormal;
+            }
+            // I els troncs que són més amples que el seu peu
+            else if (OverhangAhead(bodyPosition, bodyForward, out Vector3 overhangNormal))
+            {
+                hitSomething = true;
+                targetNormal = overhangNormal;
+            }
         }
         else
         {
             // Triple detecció adaptativa per a angles, sostres i relleus
             // Sota la panxa
-            if (WebBridge.RaycastIgnoringBridges(rayOrigin, -wallNormal, out RaycastHit hitBelly, adjustedRange, climbableLayers))
+            if (Physics.Raycast(rayOrigin, -wallNormal, out RaycastHit hitBelly, adjustedRange, climbableLayers))
             {
                 hitSomething = true;
                 targetNormal = hitBelly.normal;
@@ -202,7 +202,7 @@ public class SpiderClimbing : MonoBehaviour
 
             // Diagonal davant-avall (per saltar cantonades)
             Vector3 diagonalDir = (bodyForward - bodyUp).normalized;
-            if (WebBridge.RaycastIgnoringBridges(rayOrigin, diagonalDir, out RaycastHit hitDiag, adjustedRange * 1.3f, climbableLayers))
+            if (Physics.Raycast(rayOrigin, diagonalDir, out RaycastHit hitDiag, adjustedRange * 1.3f, climbableLayers))
             {
                 hitSomething = true;
                 targetNormal = hitDiag.normal;
@@ -212,7 +212,7 @@ public class SpiderClimbing : MonoBehaviour
             // Mana sobre la diagonal, que tocaria la paret on ja és i la deixaria encallada a la cantonada.
             // Si el que hi ha al davant és terra per caminar (per exemple, en baixar d'un tronc), l'aranya hi baixa i camina
             int frontLayers = climbableLayers.value | groundLayers.value;
-            if (WebBridge.RaycastIgnoringBridges(rayOrigin, bodyForward, out RaycastHit hitFront, bodyRadius + innerCornerReach, frontLayers))
+            if (Physics.Raycast(rayOrigin, bodyForward, out RaycastHit hitFront, bodyRadius + innerCornerReach, frontLayers))
             {
                 if (IsWalkableGround(hitFront)) reachedGround = true;
                 else if ((climbableLayers.value & (1 << hitFront.collider.gameObject.layer)) != 0)
@@ -227,7 +227,7 @@ public class SpiderClimbing : MonoBehaviour
             if (!hitSomething)
             {
                 Vector3 wrapOrigin = bodyPosition + bodyForward * (bodyRadius + 0.3f) - wallNormal * (bodyRadius + 0.5f);
-                if (WebBridge.RaycastIgnoringBridges(wrapOrigin, -bodyForward, out RaycastHit hitWrap, bodyRadius + 0.8f, climbableLayers))
+                if (Physics.Raycast(wrapOrigin, -bodyForward, out RaycastHit hitWrap, bodyRadius + 0.8f, climbableLayers))
                 {
                     hitSomething = true;
                     targetNormal = hitWrap.normal;
@@ -254,6 +254,9 @@ public class SpiderClimbing : MonoBehaviour
                 // el raig de la panxa apuntaria cap a la superfície anterior. El cos ja gira suaument per separat
                 wallNormal = targetNormal;
                 StartClimbing();
+
+                // Si la paret comença més amunt que l'aranya, triga una mica a arribar-hi
+                if (startedBelow) lastSurfaceTime = Time.time + overhangReachTime;
             }
             else
             {
@@ -269,9 +272,74 @@ public class SpiderClimbing : MonoBehaviour
         }
     }
 
+    // El peu de molts arbres és més estret que el tronc: hi queda un espai i el raig del davant hi passa per sota. L'aranya s'hi
+    // ficaria a sota i el tronc l'enfonsaria a terra. Per això, si hi camina de cara, mirem també just per sobre de la seva esquena
+    private bool OverhangAhead(Vector3 bodyPosition, Vector3 bodyForward, out Vector3 normal)
+    {
+        normal = Vector3.up;
+        if (moveInput.sqrMagnitude < 0.01f || IsWebAttached() || locomotion == null || !locomotion.IsGrounded) return false;
+
+        Vector3 aboveBack = bodyPosition + Vector3.up * (bodyRadius + 0.2f);
+        if (!Physics.Raycast(aboveBack, bodyForward, out RaycastHit hit, detectionRange, climbableLayers, QueryTriggerInteraction.Ignore)) return false;
+        if (hit.normal.y > 0.1f || Vector3.Dot(hit.normal, bodyForward) > -0.5f) return false;
+        if (hit.collider.TryGetComponent(out WebBridge _)) return false; // Per sota dels ponts s'hi passa
+        normal = hit.normal;
+        startedBelow = true;
+        return true;
+    }
+
     private bool IsWebAttached()
     {
         return swinging != null && swinging.IsWebAttached;
+    }
+
+    // Els ponts de teranyina s'escalen com una paret, però l'aranya no els té mai al davant (hi és a sobre o a sota)
+    // i el raig del davant no els troba. S'hi enganxa quan hi cau o hi camina per sobre, o quan hi arriba per sota pujant;
+    // a partir d'aquí, s'hi mou com per qualsevol paret. Si no, s'hi quedaria dreta com a terra i, si el pont fa pendent, hi lliscaria
+    private bool TouchingBridge(Vector3 bodyPosition, out Vector3 normal)
+    {
+        normal = Vector3.up;
+        if (IsWebAttached()) return false;
+        float verticalSpeed = rb.linearVelocity.y;
+
+        // Per sobre (si no se n'està allunyant, per exemple saltant)
+        if (verticalSpeed <= 0.5f && BridgeContact(bodyPosition, Vector3.down, out RaycastHit hit, out WebBridge bridge))
+        {
+            // Si hi cau de molt amunt, no: el pont fa de llit elàstic i la rebota
+            if (bridge.IsBouncy && -verticalSpeed > bridge.BounceThreshold) return false;
+            normal = hit.normal;
+            return true;
+        }
+
+        // Per sota, pujant (saltant o deixant anar el fil de balancejar-se)
+        if (verticalSpeed > 0.5f && BridgeContact(bodyPosition, Vector3.up, out hit, out _))
+        {
+            normal = hit.normal;
+            return true;
+        }
+        return false;
+    }
+
+    // Si hi ha un pont a tocar del cos en aquesta direcció (avall o amunt), lluny dels seus extrems
+    private bool BridgeContact(Vector3 bodyPosition, Vector3 direction, out RaycastHit hit, out WebBridge bridge)
+    {
+        bridge = null;
+        if (!Physics.Raycast(bodyPosition, direction, out hit, bodyRadius * 3f, climbableLayers, QueryTriggerInteraction.Ignore)) return false;
+        bridge = hit.collider.GetComponent<WebBridge>();
+        if (bridge == null) return false;
+
+        // Distància del cos a la cara del pont (si el pont fa pendent, el raig vertical hi arriba de biaix)
+        float facing = Vector3.Dot(hit.normal, -direction);
+        if (facing < 0.3f || hit.distance * facing > bodyRadius + 0.3f) return false;
+
+        // Al tros que toca on s'enganxa el pont (un tronc, el terra), no: és com ser al tronc o a terra.
+        // Si no, en baixar del pont per un extrem cap a terra, s'hi tornaria a enganxar
+        Vector3 span = bridge.EndPoint - bridge.StartPoint;
+        float length = span.magnitude;
+        if (length < 0.01f) return false;
+        float along = Vector3.Dot(hit.point - bridge.StartPoint, span) / length;
+        float margin = bodyRadius + 0.1f;
+        return along > margin && along < length - margin;
     }
 
     private bool IsGround(Collider surface)
@@ -320,42 +388,6 @@ public class SpiderClimbing : MonoBehaviour
         rb.rotation = Quaternion.LookRotation(currentForward.normalized, Vector3.up);
 
         if (locomotion != null) locomotion.enabled = true;
-    }
-
-    // --- Ponts de teranyina (SpiderBridgeWalking) ---
-
-    // En pujar a un pont: l'escalada deixa de fer res fins que se'n baixa
-    public void SuspendForBridge()
-    {
-        isClimbing = false;
-        ResetClimbMotion();
-        Suspended = true;
-    }
-
-    public void ResumeAfterBridge()
-    {
-        Suspended = false;
-    }
-
-    // En arribar al final d'un pont enganxat a un tronc o a una branca: l'aranya s'hi enganxa i, si es continua prement
-    // la mateixa direcció, segueix recte (caminant pel pont cap a un tronc, puja pel tronc)
-    public void AttachFromBridge(Vector3 point, Vector3 normal, Vector3 travelDirection, Vector3 bridgeUp)
-    {
-        Suspended = false;
-        wallNormal = normal.normalized;
-        StartClimbing();
-        rb.position = point + wallNormal * (bodyRadius + surfaceSkin);
-
-        Vector3 direction = Vector3.ProjectOnPlane(Quaternion.FromToRotation(bridgeUp, wallNormal) * travelDirection, wallNormal);
-        if (direction.sqrMagnitude > 0.0001f && moveInput.sqrMagnitude > 0.01f)
-        {
-            heldDirection = direction.normalized;
-            heldInput = Vector2.ClampMagnitude(moveInput, 1f);
-            rb.rotation = Quaternion.LookRotation(heldDirection, wallNormal);
-        }
-        heldNormal = wallNormal;
-        lastStepNormal = wallNormal;
-        lastSurfaceTime = Time.time;
     }
 
     private void HandleMoveInput(Vector2 input) => moveInput = input;

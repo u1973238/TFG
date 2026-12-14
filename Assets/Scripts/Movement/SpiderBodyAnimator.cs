@@ -1,8 +1,8 @@
 using UnityEngine;
 
-// Animació procedural del cos de l'aranya (el model és una sola peça, sense ossos):
-// bota una mica mentre camina o escala, s'aixafa en aterrar, s'estira en saltar i respira quan està quieta.
-// Només toca la posició i l'escala del model; la rotació la continua controlant SpiderClimbing
+// Animació procedural del cos de l'aranya: bota una mica mentre camina o escala, s'aixafa en aterrar, s'estira en saltar
+// i respira quan està quieta. Només toca la posició i l'escala de tot el model; la rotació la continua controlant SpiderClimbing,
+// i les potes, el cap i l'abdomen (els ossos), SpiderLegAnimator
 public class SpiderBodyAnimator : MonoBehaviour
 {
     [Header("Caminar")]
@@ -20,6 +20,7 @@ public class SpiderBodyAnimator : MonoBehaviour
     public float breathSpeed = 2f;
 
     private Transform mesh;
+    private SpiderLegAnimator legs;
     private Vector3 baseLocalPosition;
     private Vector3 baseLocalScale;
     private Vector3 lastPosition;
@@ -38,6 +39,7 @@ public class SpiderBodyAnimator : MonoBehaviour
             return;
         }
 
+        legs = GetComponent<SpiderLegAnimator>();
         baseLocalPosition = mesh.localPosition;
         baseLocalScale = mesh.localScale;
         lastPosition = transform.position;
@@ -67,7 +69,9 @@ public class SpiderBodyAnimator : MonoBehaviour
         bool moving = speed > 0.5f && speed < 30f;
         bounceWeight = Mathf.MoveTowards(bounceWeight, moving ? 1f : 0f, dt * 5f);
         if (moving) stepPhase += speed * stepFrequency * dt * Mathf.PI;
-        float bounce = Mathf.Abs(Mathf.Sin(stepPhase)) * stepBounce * bounceWeight;
+        // Amb les potes animades, el bot va al compàs dels seus passos: un per a cada grup de potes
+        float phase = legs != null && legs.enabled ? legs.GaitPhase * 2f * Mathf.PI : stepPhase;
+        float bounce = Mathf.Abs(Mathf.Sin(phase)) * stepBounce * bounceWeight;
 
         // Molla que torna l'escala a la normalitat després d'aixafar-se o estirar-se
         float springForce = -springStiffness * squash - springDamping * squashVelocity;
