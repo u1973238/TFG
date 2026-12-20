@@ -7344,8 +7344,8 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 5905912528988797823, guid: a9bc02412e20a3b40a78b23a4ea4f753, type: 3}
       propertyPath: dialegInicial
-      value: "Hola, aranya! La porta est\xE0 tancada i no puc passar. Pots baixar la palanca?
-        Toca-la o estira-la amb el fil."
+      value: "Hola, aranya! La porta est\xE0 tancada i no puc passar. Pots baixar
+        la palanca? Toca-la o estira-la amb el fil."
       objectReference: {fileID: 0}
     - target: {fileID: 5905912528988797823, guid: a9bc02412e20a3b40a78b23a4ea4f753, type: 3}
       propertyPath: missionToGive
@@ -11150,9 +11150,9 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1012040624}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071067}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 100, y: 99.999985, z: 99.999985}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1319473147}
@@ -11178,7 +11178,7 @@ MeshCollider:
   serializedVersion: 5
   m_Convex: 0
   m_CookingOptions: 30
-  m_Mesh: {fileID: 4300000, guid: 3a3e1498fa1e248488b6fc2694dd0900, type: 2}
+  m_Mesh: {fileID: 6761272666716570835, guid: 09031b83a1030b24897228865727a11e, type: 3}
 --- !u!23 &1012040627
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -11237,7 +11237,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1012040624}
-  m_Mesh: {fileID: 4300000, guid: 3a3e1498fa1e248488b6fc2694dd0900, type: 2}
+  m_Mesh: {fileID: 6761272666716570835, guid: 09031b83a1030b24897228865727a11e, type: 3}
 --- !u!1 &1012147032
 GameObject:
   m_ObjectHideFlags: 0
