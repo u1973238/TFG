@@ -77,7 +77,7 @@ public static class TerrainImporter
     }
 
     // El terreny és l'objecte «Illa» que té una malla, i no cap altre que es digui igual
-    private static MeshCollider FindTerrain()
+    public static MeshCollider FindTerrain()
     {
         foreach (MeshCollider candidate in Object.FindObjectsByType<MeshCollider>())
         {

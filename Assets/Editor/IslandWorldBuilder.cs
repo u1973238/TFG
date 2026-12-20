@@ -581,7 +581,7 @@ public static class IslandWorldBuilder
             return false;
         }
 
-        // Un arbre del model, escalat (k vegades la mida del model), clavat una mica a terra. Tot és de la capa Climbing:
+        // Un arbre del model, escalat (k vegades la mida del model), amb la vora del tronc clavada a terra. Tot és de la capa Climbing:
         // es pot escalar i s'hi pot enganxar el fil
         private GameObject PlaceTree(GameObject model, Vector3 spot, float scale, float yaw, string name)
         {
@@ -590,7 +590,8 @@ public static class IslandWorldBuilder
             tree.transform.SetParent(root, true);
             tree.transform.localScale = model.transform.localScale * scale;
             tree.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * model.transform.rotation;
-            tree.transform.position = OnGround(spot, -0.3f);
+            tree.transform.position = OnGround(spot);
+            tree.transform.position += Vector3.up * TreeRooter.GroundOffset(tree.transform, terrain);
             SetLayer(tree, LayerMask.NameToLayer("Climbing"));
             tree.isStatic = true;
             trees.Add(tree);
