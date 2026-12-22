@@ -60,7 +60,11 @@ public class StoryDirector : MonoBehaviour
 
     private void OnGameStarted()
     {
-        if (story.playIntro && story.introLines.Count > 0) introTime = Time.time + IntroDelay;
+        if (story.playIntro && story.introLines.Count > 0)
+        {
+            introTime = Time.time + IntroDelay;
+            WatchSpider(FindGuide()); // Ja es gira ara, perquè estigui de cara quan hi arribi la càmera
+        }
         else IntroFinished = true;
     }
 
@@ -99,6 +103,7 @@ public class StoryDirector : MonoBehaviour
     {
         MissionNPC guide = FindGuide();
         string speaker = guide != null ? story.NameFor(guide.missionToGive) : story.defaultName;
+        WatchSpider(guide);
 
         ThirdPersonCamera followCamera = FindAnyObjectByType<ThirdPersonCamera>();
         GameObject spider = GameObject.FindGameObjectWithTag("Player");
@@ -138,6 +143,14 @@ public class StoryDirector : MonoBehaviour
             }
         }
         return nearest;
+    }
+
+    // La guia mira l'aranya encara que sigui lluny (les altres marietes només es giren quan s'hi acosta). La càmera es posa
+    // al costat de l'aranya, o sigui que així parla de cara i no d'esquena
+    private static void WatchSpider(MissionNPC guide)
+    {
+        NPCAnimator animator = guide != null ? guide.GetComponent<NPCAnimator>() : null;
+        if (animator != null) animator.lookDistance = float.PositiveInfinity;
     }
 
     // On es posa la càmera mentre la marieta parla. Si l'aranya és lluny (en començar), només la marieta, mirada des del costat de l'aranya.
