@@ -17727,6 +17727,10 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 295277319}
     - target: {fileID: 6804692256898968172, guid: 53954c8377cc1ad45a4e5023f41f532b, type: 3}
+      propertyPath: stayActivated
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6804692256898968172, guid: 53954c8377cc1ad45a4e5023f41f532b, type: 3}
       propertyPath: doorOpenOffset.y
       value: -10
       objectReference: {fileID: 0}
